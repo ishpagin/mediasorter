@@ -50,7 +50,9 @@ async function copyError() {
 
 <template>
   <section class="flex min-w-0 flex-col gap-1.5 text-sm" aria-label="Разбор фото">
-    <p class="font-medium [overflow-wrap:anywhere]" aria-live="polite">{{ s.title }}</p>
+    <p class="font-medium [overflow-wrap:anywhere]">{{ s.title }}</p>
+    <!-- announce stage changes only, not every count tick of the title -->
+    <p class="sr-only" aria-live="polite">{{ s.live ?? s.title }}</p>
     <template v-if="s.bar !== undefined">
       <div v-if="s.bar === null" class="relative h-1.5 overflow-hidden rounded-full bg-muted">
         <div class="busy-bar absolute inset-y-0 w-1/3 rounded-full bg-primary" />

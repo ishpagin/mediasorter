@@ -65,12 +65,17 @@ func (c *Cache) get(ctx context.Context, d *Drive, id, ext string) (string, erro
 // temp: a file for one scan step: the cached copy when there is one (kept), else a download removed by done.
 func (c *Cache) temp(ctx context.Context, d *Drive, id, ext string) (string, func(), error) {
 	p := filepath.Join(c.Dir, id+ext)
+	scan := filepath.Join(c.Dir, "scan", id+ext)
 	if _, err := os.Stat(p); err == nil {
 		now := time.Now()
 		_ = os.Chtimes(p, now, now) // in use: evict leaves it alone for a while
+		// a hard link keeps the file for a long analysis (a video in eco mode) even if evict drops it
+		if os.MkdirAll(filepath.Dir(scan), 0o755) == nil && os.Link(p, scan) == nil {
+			return scan, func() { _ = os.Remove(scan) }, nil
+		}
 		return p, func() {}, nil
 	}
-	p = filepath.Join(c.Dir, "scan", id+ext)
+	p = scan
 	if err := download(ctx, d, id, p); err != nil {
 		return "", nil, err
 	}

@@ -25,6 +25,7 @@ const error = ref('')
 const driveOpen = ref(false)
 const hasDrive = computed(() => sources.value.some((s) => s.startsWith('gdrive://')))
 let timer: ReturnType<typeof setTimeout> | null = null
+let alive = true
 
 async function load() {
   try {
@@ -49,7 +50,7 @@ onMounted(async () => {
     if (s.mode === 'remote' && s.server) await connect()
   }
 })
-onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
+onBeforeUnmount(() => { alive = false; if (timer) clearTimeout(timer) })
 
 async function addFolder() {
   error.value = ''
@@ -78,15 +79,13 @@ async function startLocal() {
     const wasScanning = jobs.scanning
     await desktop.local(sources.value) // 409 with a text error when the scan could not start
     toast.success(wasScanning ? 'Папки сохранены. Разбор начнётся заново, уже разобранное не потеряется.' : 'Папки сохранены, начинаю разбор')
-    const go = () => { void jobs.check(); void router.replace('/people') } // check: follow the scan the backend started
-    await load()
-    if (st.value?.setup.ready) return go()
-    const wait = async () => { // models are downloading: stay here and show it
-      await load()
-      if (st.value?.setup.ready) return go()
-      if (!st.value?.setup.error) setTimeout(wait, 700)
+    // models may be downloading: stay busy here and show it until ready or error, stop if the user left
+    while (alive) {
+      st.value = await desktop.state()
+      if (st.value.setup.ready || st.value.setup.error) break
+      await new Promise((r) => setTimeout(r, 700))
     }
-    await wait()
+    if (alive && st.value?.setup.ready) { void jobs.check(); void router.replace('/people') } // check: follow the scan the backend started
   } catch (e) {
     error.value = (e as Error).message
   } finally {

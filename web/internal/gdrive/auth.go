@@ -147,7 +147,10 @@ func client(tokenPath string) (*http.Client, error) {
 		t, err := src.Token()
 		if err != nil {
 			if strings.Contains(err.Error(), "invalid_grant") {
-				_ = os.Remove(tokenPath)
+				var now oauth2.Token // only if no newer sign-in replaced the file meanwhile
+				if b, err := os.ReadFile(tokenPath); err == nil && json.Unmarshal(b, &now) == nil && now.RefreshToken == tok.RefreshToken {
+					_ = os.Remove(tokenPath)
+				}
 				return nil, ErrRelogin
 			}
 			return nil, err

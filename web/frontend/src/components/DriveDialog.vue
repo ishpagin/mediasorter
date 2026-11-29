@@ -44,10 +44,11 @@ const connect = () => run(async () => {
   folders.value = await desktop.driveFolders('root')
 })
 
-function enter(f: DriveFolder) {
+// the folder joins the path only once it lists, so a failed one is not offered in the breadcrumb or footer
+const enter = (f: DriveFolder) => run(async () => {
+  folders.value = await desktop.driveFolders(f.id)
   path.value.push(f)
-  void list(f.id)
-}
+})
 
 function back(i: number) {
   path.value = path.value.slice(0, i + 1)

@@ -106,3 +106,30 @@ func TestPauseHolds(t *testing.T) {
 		t.Fatal("a scan cut by closing the app is not resumed")
 	}
 }
+
+// A pause that lands while the scan was about to start over still holds; a folder change during another
+// job queues the scan instead of failing.
+func TestPauseDuringRestartAndQueue(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(d); err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{cfg: Config{DB: d, Sources: func() []string { return []string{"/photos"} }}}
+	name := "scan"
+	e.job = ml.Job{Name: &name, Running: true, Stage: "analyze", Done: 20, Total: 300}
+	e.cancel, e.restart = func() {}, true
+	e.Pause()
+	e.job.Running = false // the job ends after the current file
+	var r ScanResult
+	if err := json.Unmarshal(e.status().Last, &r); err != nil || r.Status != "paused" || r.Done != 20 || r.Of != 300 {
+		t.Fatalf("pause during restart: %+v %v", r, err)
+	}
+	speech := "speech"
+	e.job = ml.Job{Name: &speech, Running: true}
+	if err := e.Rescan(); err != nil || !e.queued {
+		t.Fatalf("rescan during another job: err %v, queued %v", err, e.queued)
+	}
+}

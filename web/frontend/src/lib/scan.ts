@@ -7,6 +7,7 @@ export interface Status {
   title: string
   detail: string
   bar?: number | null // 0..1; null = indeterminate; absent = no bar
+  live?: string // the title without the live count, for screen readers; absent = the title
   action?: Action
   error?: string // the full error text to copy
   tone?: 'info' | 'warn' | 'error' // for the final toast; absent = success
@@ -56,15 +57,15 @@ function running(j: Job, i: StatusInput): Status {
       j.faces && `Нашёл лица на ${num(j.faces)} фото`,
       j.unreadable && `Не открылись: ${num(j.unreadable)}`,
     ].filter(Boolean)
-    s = { title: count ? `Разбираю фото: ${count}` : 'Разбираю фото', detail: parts.join('. '), bar }
+    s = { title: count ? `Разбираю фото: ${count}` : 'Разбираю фото', live: 'Разбираю фото', detail: parts.join('. '), bar }
   } else if (j.stage === 'speech') {
-    s = { title: count ? `Слушаю видео: ${count}` : 'Слушаю видео', detail: '', bar }
+    s = { title: count ? `Слушаю видео: ${count}` : 'Слушаю видео', live: 'Слушаю видео', detail: '', bar }
   } else if (j.stage === 'restart') {
     s = { title: 'Папки поменялись, начинаю заново', detail: 'Уже разобранное заново не считается', bar: null }
   } else if (j.stage) {
     s = { title: STAGES[j.stage] ?? i.label, detail: '', bar }
   } else { // jobs other than the scan, or an older backend
-    s = { title: count ? `${i.label}: ${count}` : `${i.label}…`, detail: '', bar: j.total ? bar : j.progress }
+    s = { title: count ? `${i.label}: ${count}` : `${i.label}…`, live: `${i.label}…`, detail: '', bar: j.total ? bar : j.progress || null }
   }
   if (i.stalled) s.detail = 'Долго разбираю один файл, длинные видео бывают медленными'
   return s

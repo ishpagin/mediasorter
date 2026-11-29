@@ -23,6 +23,7 @@ export const useJobs = defineStore('jobs', () => {
   const eta = ref<number | null>(null)
   const actions = useActions()
   let timer: ReturnType<typeof setTimeout> | null = null
+  let seq = 0 // bumped by every job read, so a late answer from an older one is dropped
   let lastKey = ''
   let samples: { t: number; done: number }[] = [] // analyze stage only; [0] is where we started watching
 
@@ -45,16 +46,27 @@ export const useJobs = defineStore('jobs', () => {
 
   function set(j: Job) { job.value = j; track(j) }
 
+  // the only poll chain: every caller goes through here, so there is at most one timer
+  function schedule(ms: number) {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(poll, ms)
+  }
+
+  // 1.5 s while a job runs; 30 s when idle, to notice scans the backend starts by itself (nightly, mail import)
   async function poll() {
+    const my = ++seq
+    const was = job.value?.running
+    let j: Job
     try {
-      set(await api.job())
+      j = await api.job()
     } catch {
-      job.value = null
+      if (my === seq) schedule(5000) // keep the last job, the analysis side may be restarting
       return
     }
-    const j = job.value!
-    if (j.running) { timer = setTimeout(poll, 1500); return }
-    timer = null
+    if (my !== seq) return
+    set(j)
+    schedule(j.running ? 1500 : 30_000)
+    if (j.running || !was) return
     if (j.name === 'scan' && j.last) {
       const s = status.value
       const show = s.tone === 'error' ? toast.error : s.tone === 'warn' ? toast.warning : s.tone === 'info' ? toast.info : toast.success
@@ -68,8 +80,10 @@ export const useJobs = defineStore('jobs', () => {
 
   async function start(name: string) {
     try {
-      set(await api.startJob(name))
-      if (!timer) timer = setTimeout(poll, 1000)
+      const j = await api.startJob(name)
+      seq++
+      set(j)
+      schedule(1000)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -77,10 +91,14 @@ export const useJobs = defineStore('jobs', () => {
 
   async function check() { // a job started before this page was opened, or by the backend (folders saved)
     desktop.state().then((s) => { desk.value = s }, () => { desk.value = null })
-    try {
-      set(await api.job())
-      if (job.value!.running && !timer) timer = setTimeout(poll, 1500)
-    } catch { /* the analysis side may be restarting */ }
+    now.value = Date.now() // "сегодня в 14:20" turns into "вчера" after midnight even if the read fails
+    await poll()
+  }
+
+  if (typeof document !== 'undefined') {
+    const wake = () => { if (document.visibilityState === 'visible') void check() }
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
   }
 
   async function driveSignIn() {
@@ -99,7 +117,7 @@ export const useJobs = defineStore('jobs', () => {
   const noSources = computed(() => !!desk.value && desk.value.mode !== 'remote' && !desk.value.sources.length)
   const status = computed(() => describe({
     job: job.value, label: label(job.value?.name ?? null), noSources: noSources.value, desktop: !!desk.value,
-    eta: eta.value, stalled: !!job.value?.running && now.value - changedAt.value > STALL, now: new Date(now.value),
+    eta: eta.value, stalled: !!job.value?.running && (job.value.stage === 'analyze' || job.value.stage === 'speech') && now.value - changedAt.value > STALL, now: new Date(now.value),
   }))
   // "1 200 из 4 434" while a scan runs and the backend knows the total, else ''
   const scanCount = computed(() => (scanning.value && job.value?.total ? `${num(job.value.done)} из ${num(job.value.total)}` : ''))

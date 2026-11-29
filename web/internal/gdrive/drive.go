@@ -65,7 +65,15 @@ func (d *Drive) get(ctx context.Context, path string, q url.Values) (*http.Respo
 	if res.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 2000))
 		res.Body.Close()
-		return nil, fmt.Errorf("Google Drive: %s: %s", res.Status, strings.TrimSpace(string(b)))
+		err := fmt.Errorf("Google Drive: %s: %s", res.Status, strings.TrimSpace(string(b)))
+		switch { // the scan stops on these instead of marking every file left as unreadable
+		case res.StatusCode == http.StatusUnauthorized: // access revoked while the old access token still lived
+			return nil, fmt.Errorf("%w: %v", ErrRelogin, err)
+		case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 ||
+			res.StatusCode == http.StatusForbidden && strings.Contains(string(b), "ateLimitExceeded"):
+			return nil, fmt.Errorf("%w: %v", errOffline, err)
+		}
+		return nil, err
 	}
 	return res, nil
 }

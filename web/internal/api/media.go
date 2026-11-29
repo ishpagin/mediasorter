@@ -60,7 +60,7 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request) {
 	}
 	if !browserNative[strings.ToLower(filepath.Ext(path))] {
 		// HEIC / RAW / TIFF: the Python side converts (as the old viewer did); if it cannot, the stored preview
-		jpeg, err := s.ML.Convert(path)
+		jpeg, err := s.ML.Convert(stored) // Convert finds the file by its stored path and opens it itself
 		if err != nil {
 			w.Header().Set("X-Fallback", "preview")
 			s.preview(w, r)

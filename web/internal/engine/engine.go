@@ -43,14 +43,16 @@ type Config struct {
 type Engine struct {
 	cfg Config
 
-	mu      sync.Mutex
-	job     ml.Job
-	cancel  context.CancelFunc
-	restart bool         // SetLoad during a scan: run it again instead of ending the job
-	paused  bool         // Pause: the user stopped the job; a scan is kept as "paused" and not resumed by itself
-	text    *vision.Clip // the text tower (1 GB): loaded on demand, dropped after a while unused
-	textUse time.Time
-	textMu  sync.Mutex
+	mu       sync.Mutex
+	job      ml.Job
+	cancel   context.CancelFunc
+	restart  bool         // SetLoad during a scan: run it again instead of ending the job
+	paused   bool         // Pause: the user stopped the job; a scan is kept as "paused" and not resumed by itself
+	pausedAt [2]int       // done, total of the analysis when paused
+	queued   bool         // Rescan while another job ran: scan once it ends
+	text     *vision.Clip // the text tower (1 GB): loaded on demand, dropped after a while unused
+	textUse  time.Time
+	textMu   sync.Mutex
 }
 
 func New(cfg Config) *Engine {
@@ -180,7 +182,7 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 		return e.job, fmt.Errorf("уже идёт: %s", *e.job.Name)
 	}
 	n := name
-	e.job, e.paused = ml.Job{Name: &n, Running: true}, false
+	e.job, e.paused, e.pausedAt = ml.Job{Name: &n, Running: true}, false, [2]int{}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	go func() {
@@ -196,6 +198,15 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 			cancel()
 			e.mu.Lock()
 		}
+		next := e.queued && name != "scan"
+		e.queued = false
+		defer func() { // after the unlock below
+			if next {
+				if _, err := e.StartJob("scan"); err != nil {
+					log.Printf("queued scan: %v", err)
+				}
+			}
+		}()
 		defer e.mu.Unlock()
 		e.job.Running, e.job.Progress, e.job.Message = false, 1, msg
 		if e.paused && errors.Is(err, context.Canceled) {
@@ -224,13 +235,21 @@ func (e *Engine) Stop() {
 // Pause stops the running job at the next file (nothing half-written); finished files are not redone later.
 func (e *Engine) Pause() {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if !e.job.Running || e.cancel == nil {
+		e.mu.Unlock()
 		return
 	}
-	e.restart, e.paused = false, true
+	restarting := e.restart && e.job.Name != nil && *e.job.Name == "scan"
+	if e.job.Stage == "analyze" {
+		e.pausedAt = [2]int{e.job.Done, e.job.Total}
+	}
+	e.restart, e.paused, e.queued = false, true, false
 	e.job.Stage = "pausing" // the current file (or the model loading) finishes first: say it is coming
 	e.cancel()
+	e.mu.Unlock()
+	if restarting { // the cut run skipped its result (it was to start over): keep the pause anyway
+		e.saveResult(context.Background(), &ScanResult{}, context.Canceled)
+	}
 }
 
 // Rescan starts a scan, or makes the running one start over (the folders changed; finished files are not redone).
@@ -240,6 +259,11 @@ func (e *Engine) Rescan() error {
 		e.restart = true
 		e.job.Stage, e.job.Message = "restart", "folders changed, starting over"
 		e.cancel()
+		e.mu.Unlock()
+		return nil
+	}
+	if e.job.Running { // another job (speech, stacks): the scan follows it
+		e.queued = true
 		e.mu.Unlock()
 		return nil
 	}
@@ -383,16 +407,17 @@ func (e *Engine) label(src string) string {
 // saveResult keeps how the scan ended; a scan that starts over (new folders, load mode) keeps nothing.
 func (e *Engine) saveResult(ctx context.Context, res *ScanResult, err error) {
 	e.mu.Lock()
-	restarting, paused, job := e.restart, e.paused, e.job
+	restarting, paused, pausedAt, job := e.restart, e.paused, e.pausedAt, e.job
 	e.mu.Unlock()
 	if restarting {
 		return
 	}
 	res.At = time.Now().Format(time.RFC3339)
 	switch {
-	case ctx.Err() != nil && paused:
+	case errors.Is(err, context.Canceled) && paused: // by err, not ctx: a pause in the speech step is a finished scan
 		res.Status = "paused"
-	case ctx.Err() != nil: // the app was closed: the next start goes on
+		res.Done, res.Of = pausedAt[0], pausedAt[1]
+	case errors.Is(err, context.Canceled): // the app was closed: the next start goes on
 		res.Status = "stopped"
 	case err != nil:
 		res.Status, res.Error = "failed", err.Error()
@@ -603,7 +628,9 @@ func (e *Engine) Nightly(ctx context.Context) (msg string, err error) {
 	if e.SpeechMode() != "" { // after last_scan: a speech service that is down must not make every start rescan
 		if _, err := e.speech(ctx, e.stage(0.95, 1, "speech")); err != nil {
 			log.Printf("speech: %v", err)
-			msg += "; речь не распознана: " + err.Error()
+			if ctx.Err() == nil { // paused or closed during speech: the scan itself is done
+				msg += "; речь не распознана: " + err.Error()
+			}
 		}
 	}
 	return msg, nil
@@ -646,16 +673,21 @@ func (e *Engine) Stale() bool {
 	if len(srcs) == 0 {
 		return false
 	}
-	var r ScanResult
-	var v string
-	if e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'last_scan_result'").Scan(&v) == nil &&
-		json.Unmarshal([]byte(v), &r) == nil && r.Status == "paused" {
+	if e.pausedByUser() {
 		return false
 	}
 	var last string
 	e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'last_scan_sources'").Scan(&last)
 	b, _ := json.Marshal(srcs)
 	return last != string(b) || time.Since(e.LastScan()) > 12*time.Hour
+}
+
+// pausedByUser: the last scan was paused and not resumed yet.
+func (e *Engine) pausedByUser() bool {
+	var r ScanResult
+	var v string
+	return e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'last_scan_result'").Scan(&v) == nil &&
+		json.Unmarshal([]byte(v), &r) == nil && r.Status == "paused"
 }
 
 // Schedule: a scan right away if one is due (see Stale), then every day at hour:00.
@@ -671,6 +703,9 @@ func (e *Engine) Schedule(hour int) {
 				next = next.Add(24 * time.Hour)
 			}
 			time.Sleep(time.Until(next))
+			if e.pausedByUser() {
+				continue
+			}
 			if _, err := e.StartJob("scan"); err != nil {
 				log.Printf("nightly scan: %v", err)
 			}
