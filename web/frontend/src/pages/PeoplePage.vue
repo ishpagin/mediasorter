@@ -64,7 +64,7 @@ const empty = computed(() => {
   return {
     title: 'На фото не нашлось лиц',
     detail: `Разобрано ${num(r.total)} ${plural(r.total, ['файл', 'файла', 'файлов'])}. Если лица там точно есть, проверь, те ли папки выбраны`,
-    action: jobs.desk ? { kind: 'connect' as const, label: 'Папки и подключение' } : undefined,
+    action: jobs.desk ? { kind: 'connect' as const, label: 'Изменить папки' } : undefined,
   }
 })
 

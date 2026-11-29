@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import {
-  Bookmark, Copy, House, Image, Images, Layers, Link, Menu, Moon, Plug, Plus, Search, Sun, Trash2, Undo2, UserMinus,
+  Bookmark, Cloud, Copy, Folder, House, Image, Images, Layers, Link, Menu, Moon, Plus, Search, Sun, Trash2, Undo2, UserMinus,
   UserPlus, Users, Video,
 } from '@lucide/vue'
 import { useRoute } from 'vue-router'
@@ -24,6 +24,14 @@ const actions = useActions()
 const jobs = useJobs()
 const route = useRoute()
 const isDesktop = computed(() => !!jobs.desk) // the desktop app (local mode) has its own settings page
+// the chosen folders as the sidebar shows them: the last part of a path, a Drive folder by its name
+const sources = computed(() => (jobs.desk?.sources ?? []).map((s) => {
+  const drive = s.startsWith('gdrive://')
+  const label = jobs.desk?.labels?.[s]
+  const name = drive ? (label ?? 'Google Drive').replace(/^Google Drive: /, '') : s.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || s
+  return { key: s, name, drive, title: label ?? s }
+}))
+const shownSources = computed(() => (sources.value.length > 3 ? sources.value.slice(0, 2) : sources.value))
 // link back to my homenet only on my own server copy, not in the public builds
 const homenet = location.hostname.endsWith('.homenet.shpagin.dev')
 const meta = computed(() => actions.meta)
@@ -146,8 +154,23 @@ onMounted(() => {
                   :title="'Отменить ' + actions.undoLabel" @click="actions.undo()">
             <Undo2 /><span class="truncate">Отменить {{ actions.undoLabel }}</span><kbd class="ml-auto text-[11px] opacity-60">Ctrl+Z</kbd>
           </Button>
+          <div class="flex flex-col gap-2.5 rounded-xl border bg-background p-3">
+            <RouterLink v-if="isDesktop && sources.length" to="/connect"
+                        :aria-label="`Папки с фото: ${sources.map((s) => s.name).join(', ')}. Изменить`"
+                        class="-m-1.5 flex flex-col gap-1 rounded-lg p-1.5 hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring">
+              <span class="flex items-center justify-between text-xs text-muted-foreground">
+                Папки с фото<span class="font-medium text-foreground">Изменить</span>
+              </span>
+              <span v-for="s in shownSources" :key="s.key" class="flex min-w-0 items-center gap-2 text-sm" :title="s.title">
+                <component :is="s.drive ? Cloud : Folder" class="size-4 shrink-0 opacity-80" /><span class="truncate">{{ s.name }}</span>
+              </span>
+              <span v-if="sources.length > 3" class="text-xs text-muted-foreground">и ещё {{ sources.length - 2 }}</span>
+            </RouterLink>
+            <div v-if="isDesktop && sources.length" class="border-t" />
+            <JobBar />
+          </div>
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs text-muted-foreground">Подборка для кнопки «В …»</span>
+            <span class="text-xs text-muted-foreground">Подборка для кнопки "В …"</span>
             <div class="flex gap-1.5">
               <Select v-model="current">
                 <SelectTrigger size="sm" class="min-w-0 flex-1"><SelectValue placeholder="создать новую" /></SelectTrigger>
@@ -177,10 +200,6 @@ onMounted(() => {
               </Button>
             </div>
           </div>
-          <JobBar />
-          <Button v-if="isDesktop" as-child variant="ghost" size="sm" class="justify-start">
-            <RouterLink to="/connect"><Plug />Папки и подключение</RouterLink>
-          </Button>
           <label class="flex cursor-pointer items-center gap-2.5">
             <Switch v-model="settings.showVideo" />Показывать и видео
           </label>

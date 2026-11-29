@@ -75,7 +75,7 @@ function finished(r: ScanResult, i: StatusInput): Status {
   const refresh = scan('Обновить архив')
   const retry = scan('Повторить')
   if (r.status === 'ok') {
-    if (!r.total) return { title: 'Фото не нашлось', detail: 'В выбранных папках нет фото и видео', action: i.desktop ? connect('Папки и подключение') : refresh, tone: 'warn' }
+    if (!r.total) return { title: 'Фото не нашлось', detail: 'В выбранных папках нет фото и видео', action: i.desktop ? connect('Изменить папки') : refresh, tone: 'warn' }
     if (!r.files) return { title: 'Всё разобрано, нового нет', detail: `Проверил ${when}`, action: refresh }
     return { title: 'Архив разобран', detail: `${when[0].toUpperCase()}${when.slice(1)}. Новых файлов: ${num(r.files)}, людей: ${num(r.people)}`, action: refresh }
   }
