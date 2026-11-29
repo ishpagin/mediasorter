@@ -47,6 +47,7 @@ type Engine struct {
 	job     ml.Job
 	cancel  context.CancelFunc
 	restart bool         // SetLoad during a scan: run it again instead of ending the job
+	paused  bool         // Pause: the user stopped the job; a scan is kept as "paused" and not resumed by itself
 	text    *vision.Clip // the text tower (1 GB): loaded on demand, dropped after a while unused
 	textUse time.Time
 	textMu  sync.Mutex
@@ -179,7 +180,7 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 		return e.job, fmt.Errorf("уже идёт: %s", *e.job.Name)
 	}
 	n := name
-	e.job = ml.Job{Name: &n, Running: true}
+	e.job, e.paused = ml.Job{Name: &n, Running: true}, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	go func() {
@@ -197,6 +198,9 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 		}
 		defer e.mu.Unlock()
 		e.job.Running, e.job.Progress, e.job.Message = false, 1, msg
+		if e.paused && errors.Is(err, context.Canceled) {
+			err, e.job.Message = nil, "На паузе"
+		}
 		if err != nil {
 			e.job.Error = err.Error()
 			log.Printf("job %s: %v", name, err)
@@ -215,6 +219,18 @@ func (e *Engine) Stop() {
 	if e.cancel != nil {
 		e.cancel()
 	}
+}
+
+// Pause stops the running job at the next file (nothing half-written); finished files are not redone later.
+func (e *Engine) Pause() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.job.Running || e.cancel == nil {
+		return
+	}
+	e.restart, e.paused = false, true
+	e.job.Stage = "pausing" // the current file (or the model loading) finishes first: say it is coming
+	e.cancel()
 }
 
 // Rescan starts a scan, or makes the running one start over (the folders changed; finished files are not redone).
@@ -294,6 +310,7 @@ func (e *Engine) stage(lo, hi float64, stage string) scan.Progress {
 		e.job.Progress = lo + (hi-lo)*min(1, f)
 		e.job.Message, e.job.Done, e.job.Total = msg, done, total
 		switch {
+		case e.paused: // keep "pausing" up until the job ends
 		case stage == "scan" && total == 0:
 			e.job.Stage = "listing"
 		case stage == "scan":
@@ -322,7 +339,7 @@ func (e *Engine) status() ml.Job {
 // ScanResult: how the last full scan ended, kept so the UI can say it after a restart of the app.
 type ScanResult struct {
 	At     string      `json:"at"`
-	Status string      `json:"status"` // ok, partial (some sources failed), failed, stopped
+	Status string      `json:"status"` // ok, partial (some sources failed), failed, stopped (app closed), paused (by the user)
 	Files  int         `json:"files"`  // new or changed files analysed
 	Total  int         `json:"total"`  // files in the archive
 	People int         `json:"people"`
@@ -366,14 +383,16 @@ func (e *Engine) label(src string) string {
 // saveResult keeps how the scan ended; a scan that starts over (new folders, load mode) keeps nothing.
 func (e *Engine) saveResult(ctx context.Context, res *ScanResult, err error) {
 	e.mu.Lock()
-	restarting, job := e.restart, e.job
+	restarting, paused, job := e.restart, e.paused, e.job
 	e.mu.Unlock()
 	if restarting {
 		return
 	}
 	res.At = time.Now().Format(time.RFC3339)
 	switch {
-	case ctx.Err() != nil:
+	case ctx.Err() != nil && paused:
+		res.Status = "paused"
+	case ctx.Err() != nil: // the app was closed: the next start goes on
 		res.Status = "stopped"
 	case err != nil:
 		res.Status, res.Error = "failed", err.Error()
@@ -477,9 +496,30 @@ func (e *Engine) Nightly(ctx context.Context) (msg string, err error) {
 	var people int
 	e.cfg.DB.QueryRow("SELECT COUNT(*) FROM persons").Scan(&people)
 	opt := e.scanOptions()
-	m, err := scan.LoadModels(e.cfg.Models, opt)
-	if err != nil {
-		return "", err
+	// loading the models takes a while (CoreML compiles them): a pause must not wait for it
+	type loaded struct {
+		m   *scan.Models
+		err error
+	}
+	ch := make(chan loaded, 1)
+	go func() {
+		m, err := scan.LoadModels(e.cfg.Models, opt)
+		ch <- loaded{m, err}
+	}()
+	var m *scan.Models
+	select {
+	case l := <-ch:
+		if l.err != nil {
+			return "", l.err
+		}
+		m = l.m
+	case <-ctx.Done():
+		go func() { // shortcut: a scan resumed right away loads its own copy meanwhile, memory for a few seconds
+			if l := <-ch; l.m != nil {
+				l.m.Close()
+			}
+		}()
+		return "", ctx.Err()
 	}
 	log.Printf("scan: models on %s, %d files at once, load %s", vision.Provider, opt.Workers, e.Load())
 	total, scanned := 0, 0
@@ -599,10 +639,17 @@ func SetSources(d *sql.DB, l []string) error {
 	return err
 }
 
-// Stale: a scan is due: never done, other folders since, or more than 12 hours ago.
+// Stale: a scan is due: never done, other folders since, or more than 12 hours ago; never while the user
+// keeps it paused.
 func (e *Engine) Stale() bool {
 	srcs := e.cfg.Sources()
 	if len(srcs) == 0 {
+		return false
+	}
+	var r ScanResult
+	var v string
+	if e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'last_scan_result'").Scan(&v) == nil &&
+		json.Unmarshal([]byte(v), &r) == nil && r.Status == "paused" {
 		return false
 	}
 	var last string

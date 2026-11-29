@@ -276,6 +276,17 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, j)
 }
 
+// POST /api/jobs/stop: pause the running job; 404 when the analysis runs elsewhere.
+func (s *Server) stopJob(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.ML.(interface{ Pause() })
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p.Pause()
+	writeJSON(w, r, map[string]bool{"ok": true})
+}
+
 // loader: the analysis in this process (engine); a remote one has no load mode.
 type loader interface {
 	Load() string

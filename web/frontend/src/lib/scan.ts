@@ -24,7 +24,7 @@ export interface StatusInput {
 const STAGES: Partial<Record<ScanStage, string>> = {
   prepare: 'Готовлюсь к разбору', embed: 'Готовлю поиск по картинкам', people: 'Раскладываю лица по людям',
   scenes: 'Раскладываю по сюжетам', stacks: 'Собираю похожие снимки в стопки', quality: 'Выбираю лучшие кадры',
-  load: 'Переключаю скорость',
+  load: 'Переключаю скорость', pausing: 'Ставлю на паузу',
 }
 
 export const num = (x = 0) => x.toLocaleString('ru')
@@ -79,7 +79,7 @@ function finished(r: ScanResult, i: StatusInput): Status {
     if (!r.files) return { title: 'Всё разобрано, нового нет', detail: `Проверил ${when}`, action: refresh }
     return { title: 'Архив разобран', detail: `${when[0].toUpperCase()}${when.slice(1)}. Новых файлов: ${num(r.files)}, людей: ${num(r.people)}`, action: refresh }
   }
-  if (r.status === 'stopped')
+  if (r.status === 'stopped' || r.status === 'paused')
     return { title: r.of ? `Разбор на паузе: ${num(r.done)} из ${num(r.of)}` : 'Разбор на паузе', detail: '', action: scan('Продолжить'), tone: 'info' }
   if (r.code === 'no_sources') return { ...NO_SOURCES, tone: 'warn' }
   if (r.code === 'drive_relogin' || r.failed?.some((f) => f.code === 'drive_relogin'))

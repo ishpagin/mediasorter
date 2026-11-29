@@ -2,7 +2,7 @@
 // Sidebar status of the photo analysis: always shown, says what it is doing or how the last scan ended,
 // with at most one action. Also the load mode of a running scan.
 import { computed, ref, watch } from 'vue'
-import { Gauge, Leaf } from '@lucide/vue'
+import { Gauge, Leaf, Pause } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '@/api'
 import {
@@ -20,13 +20,22 @@ const mode = ref<'eco' | 'max' | null>(null) // null: the analysis runs on anoth
 // not for Google Drive: there the download is the limit, max measured only ~1.2x faster than eco
 const slowEco = computed(() => mode.value === 'eco' && (jobs.eta ?? 0) > 60 * 60_000 && !jobs.job?.source?.startsWith('Google Drive'))
 
-watch(() => jobs.scanning, async (on) => {
+watch(() => !!jobs.job?.running, async (on) => {
   if (!on) return
   try { mode.value = (await api.load()).mode } catch { mode.value = null }
 }, { immediate: true })
 
 async function setLoad(m: 'eco' | 'max') {
   try { mode.value = (await api.setLoad(m)).mode } catch (e) { toast.error((e as Error).message) }
+}
+
+async function pause() {
+  try {
+    await api.stopJob()
+    void jobs.check()
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
 }
 
 async function copyError() {
@@ -82,6 +91,10 @@ async function copyError() {
       <Button size="sm" variant="ghost" class="h-7" @click="setLoad('eco')"><Leaf />Экономнее</Button>
     </div>
 
+    <!-- mode is null when the analysis runs on another machine: nothing to pause from here -->
+    <Button v-if="jobs.job?.running && mode && jobs.job.stage !== 'pausing'" size="sm" variant="outline" class="h-7 w-fit" @click="pause">
+      <Pause />Пауза
+    </Button>
     <StatusAction v-if="s.action" :action="s.action" />
   </section>
 </template>

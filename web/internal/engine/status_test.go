@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ishpagin/mediasorter/web/internal/db"
+	"github.com/ishpagin/mediasorter/web/internal/ml"
 	"github.com/ishpagin/mediasorter/web/internal/scan"
 )
 
@@ -73,5 +74,35 @@ func TestScanResult(t *testing.T) {
 	e.job.Running = true // while a scan runs the UI gets the live counters, not the old result
 	if j := e.status(); j.Last != nil {
 		t.Fatal("last result sent while running")
+	}
+}
+
+// A pause by the user holds: the app does not resume the scan by itself; closing the app is not a pause.
+func TestPauseHolds(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(d); err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{cfg: Config{DB: d, Sources: func() []string { return []string{"/photos"} }}}
+	name, cancelled := "scan", false
+	e.job = ml.Job{Name: &name, Running: true}
+	e.cancel = func() { cancelled = true }
+	e.Pause()
+	if !cancelled || !e.paused {
+		t.Fatal("pause did not stop the job")
+	}
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	e.saveResult(stopped, &ScanResult{}, stopped.Err())
+	if e.Stale() {
+		t.Fatal("a paused scan is resumed by itself")
+	}
+	e.paused = false // the app was closed mid-scan
+	e.saveResult(stopped, &ScanResult{}, stopped.Err())
+	if !e.Stale() {
+		t.Fatal("a scan cut by closing the app is not resumed")
 	}
 }

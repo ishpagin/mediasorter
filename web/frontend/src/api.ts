@@ -68,7 +68,7 @@ export interface GroupsResp extends FilesResp {
   state: '' | 'noclip' | 'empty'
 }
 
-export type ScanStage = 'prepare' | 'listing' | 'analyze' | 'embed' | 'people' | 'scenes' | 'stacks' | 'quality' | 'speech' | 'restart' | 'load'
+export type ScanStage = 'prepare' | 'listing' | 'analyze' | 'embed' | 'people' | 'scenes' | 'stacks' | 'quality' | 'speech' | 'restart' | 'load' | 'pausing'
 
 // message is raw backend text for logs: never show it
 export interface Job {
@@ -82,7 +82,7 @@ export interface Job {
 
 export interface ScanResult {
   at: string
-  status: 'ok' | 'partial' | 'failed' | 'stopped'
+  status: 'ok' | 'partial' | 'failed' | 'stopped' | 'paused' // stopped: the app was closed; paused: by the user
   files: number // new or changed files analysed
   total: number // files in the archive
   people: number
@@ -219,6 +219,7 @@ export const api = {
   collectionDelete: (id: number) => post<ActionResp>(`/api/collections/${id}`, {}, 'DELETE'),
   job: () => get<Job>('/api/jobs'),
   startJob: (name: string) => post<Job>('/api/jobs', { name }),
+  stopJob: () => post<{ ok: boolean }>('/api/jobs/stop'),
   load: () => get<{ mode: 'eco' | 'max' }>('/api/load'),
   setLoad: (mode: 'eco' | 'max') => post<{ mode: 'eco' | 'max' }>('/api/load', { mode }, 'PUT'),
   speech: (id: number) => get<Speech>(`/api/speech?id=${id}`),
