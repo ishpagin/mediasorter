@@ -460,7 +460,11 @@ func Score(ctx context.Context, db *sql.DB, text *vision.Clip, mapPath func(stri
 		go func() {
 			defer wg.Done()
 			for it := range jobs {
-				img, _, err := media.ReadImage(mapPath(it.path))
+				local := mapPath(it.path)
+				if local == "" { // not reachable now (Drive offline): try next time, not a broken file
+					continue
+				}
+				img, _, err := media.ReadImage(local)
 				if err != nil { // a broken file must not stop the rest
 					msg := err.Error()
 					if len(msg) > 200 {

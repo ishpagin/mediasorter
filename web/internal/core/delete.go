@@ -199,6 +199,9 @@ func now() string { return time.Now().Format("2006-01-02T15:04:05") }
 func (c *Config) Trash(db *sql.DB, paths []string) (int, []Failure, []int64, error) {
 	var blocked []string
 	for _, p := range paths {
+		if IsDrive(p) {
+			return 0, nil, nil, ErrDrive
+		}
 		if c.IsProtected(p) {
 			blocked = append(blocked, p)
 		}

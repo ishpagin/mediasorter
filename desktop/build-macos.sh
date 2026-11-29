@@ -6,6 +6,7 @@ set -e
 cd "$(dirname "$0")/.."
 case "$VERSION" in [0-9]*) ;; *) VERSION=0.0.0 ;; esac  # a branch build: no version
 ROOT=$PWD
+. "$ROOT/desktop/gdrive-flags.sh"
 APP=$ROOT/dist/Mediasorter.app
 CACHE=${CACHE:-$ROOT/dist/cache}
 ORT=1.24.4
@@ -16,7 +17,7 @@ tar -xzf "$CACHE/ort-osx-$ORT.tgz" -C /tmp "onnxruntime-osx-arm64-$ORT/lib/libon
 cp "/tmp/onnxruntime-osx-arm64-$ORT/lib/libonnxruntime.$ORT.dylib" "$APP/Contents/Frameworks/libonnxruntime.dylib"
 
 cd "$ROOT/web"
-CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -trimpath -tags desktop,production -ldflags "-s -w" \
+CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -trimpath -tags desktop,production -ldflags "-s -w $GDRIVE_LDFLAGS" \
     -o "$APP/Contents/MacOS/Mediasorter" ./cmd/mediasorter-desktop
 
 ICONSET=/tmp/Mediasorter.iconset && rm -rf $ICONSET && mkdir $ICONSET

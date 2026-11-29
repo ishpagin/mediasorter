@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io/fs"
 	"math"
@@ -30,6 +31,24 @@ type Options struct {
 	VideoStep float64 // 2
 	Workers   int     // files analyzed at once
 	NoVideo   bool
+	Remote    Remote // sources that are not local folders (Google Drive); nil = none
+}
+
+// Remote: sources that are not local folders: their file list and a way to get one file to disk.
+type Remote interface {
+	Owns(src string) bool
+	List(ctx context.Context, src string, keep func(name string) bool) ([]RemoteFile, error)
+	Fetch(ctx context.Context, path string) (local string, done func(), err error)
+}
+
+// ErrUnavailable: a remote source cannot be reached (offline, signed out). Remote.Fetch wraps its error with
+// it, and the scan stops instead of marking every file left as unreadable.
+var ErrUnavailable = errors.New("source unavailable")
+
+// RemoteFile: a file of a remote source; Path is what the database stores.
+type RemoteFile struct {
+	Path        string
+	Size, Mtime int64
 }
 
 func DefaultOptions() Options { return Options{DetSize: 960, MinFace: 24, VideoStep: 2, Workers: 4} }
@@ -42,12 +61,15 @@ type todo struct {
 // Scan one folder (recursively, read-only): new and changed files are analyzed, files gone from it are
 // forgotten. A missing folder (an unmounted NAS) is an error, never "everything was deleted".
 func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Options, progress Progress) (int, error) {
-	src, err := filepath.Abs(src)
-	if err != nil {
-		return 0, err
-	}
-	if st, err := os.Stat(src); err != nil || !st.IsDir() {
-		return 0, fmt.Errorf("%s is not a folder (NAS not mounted?): nothing scanned", src)
+	remote := opt.Remote != nil && opt.Remote.Owns(src)
+	if !remote {
+		var err error
+		if src, err = filepath.Abs(src); err != nil {
+			return 0, err
+		}
+		if st, err := os.Stat(src); err != nil || !st.IsDir() {
+			return 0, fmt.Errorf("%s is not a folder (NAS not mounted?): nothing scanned", src)
+		}
 	}
 	known := map[string][2]int64{}
 	var inDB []string
@@ -72,7 +94,27 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 
 	var list []todo
 	seen := map[string]bool{}
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+	add := func(p, kind string, sz, mt int64) {
+		seen[p] = true
+		if k, ok := known[p]; !ok || k != [2]int64{sz, mt} {
+			list = append(list, todo{p, kind, sz, mt})
+		}
+	}
+	fetch := func(_ context.Context, p string) (string, func(), error) { return p, func() {}, nil }
+	prefix := src + string(filepath.Separator)
+	if remote { // a failed listing is an error, never "everything was deleted"
+		prefix, fetch = strings.TrimSuffix(src, "/")+"/", opt.Remote.Fetch
+		files, err := opt.Remote.List(ctx, src, func(name string) bool {
+			k := media.Kind(name)
+			return k != "" && !(opt.NoVideo && k == "video")
+		})
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", src, err)
+		}
+		for _, f := range files {
+			add(f.Path, media.Kind(f.Path), f.Size, f.Mtime)
+		}
+	} else if err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable folder: skip it, keep going
 		}
@@ -94,17 +136,11 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 		if err != nil {
 			return nil
 		}
-		seen[p] = true
-		sz, mt := info.Size(), info.ModTime().Unix()
-		if k, ok := known[p]; !ok || k != [2]int64{sz, mt} {
-			list = append(list, todo{p, kind, sz, mt})
-		}
+		add(p, kind, info.Size(), info.ModTime().Unix())
 		return ctx.Err()
-	})
-	if err != nil {
+	}); err != nil {
 		return 0, err
 	}
-	prefix := src + string(filepath.Separator)
 	var gone []string
 	for _, p := range inDB {
 		if strings.HasPrefix(p, prefix) && !seen[p] {
@@ -127,6 +163,8 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 		return 0, Geocode(db)
 	}
 
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
 	engine := &Engine{Faces: models.Faces, VideoStep: opt.VideoStep}
 	type done struct {
 		t   todo
@@ -140,7 +178,15 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 		go func() {
 			defer wg.Done()
 			for t := range jobs {
-				r, err := engine.Analyze(ctx, t.path, t.kind)
+				local, release, err := fetch(ctx, t.path)
+				if errors.Is(err, ErrUnavailable) {
+					stop(err)
+				}
+				var r *Result
+				if err == nil {
+					r, err = engine.Analyze(ctx, local, t.kind)
+					release() // a Drive file goes once analyzed: previews and vectors are in memory by now
+				}
 				if err == nil && models.Clip != nil {
 					err = r.embedPreviews(models.Clip)
 				}
@@ -178,8 +224,8 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 			logf(progress, n, len(list), "%d of %d files (%d unreadable)", n, len(list), errs)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		return n, err
+	if ctx.Err() != nil {
+		return n, context.Cause(ctx)
 	}
 	if err := refreshPersonStats(db); err != nil {
 		return n, err

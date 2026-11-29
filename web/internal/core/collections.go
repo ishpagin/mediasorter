@@ -79,6 +79,9 @@ func (c *Config) AddToCollection(db *sql.DB, cid, fid int64, copy bool) (bool, e
 	if err := db.QueryRow("SELECT path FROM files WHERE id = ?", fid).Scan(&path); err != nil {
 		return false, err
 	}
+	if IsDrive(path) {
+		return false, ErrDrive
+	}
 	if !copy && c.IsProtected(path) {
 		return false, errors.New("защищённая папка (protected.txt)")
 	}

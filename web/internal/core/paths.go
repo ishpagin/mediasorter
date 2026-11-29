@@ -3,6 +3,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,6 +24,25 @@ type Config struct {
 	ImportDir   string // MS_IMPORT_DIR: where /api/import puts mail photos; empty = import off
 	ImportToken string // MS_IMPORT_TOKEN: Bearer token of /api/import; empty = import off
 	Owner       string // MS_OWNER: the board login allowed to empty the trash; empty = anyone (local run)
+
+	Fetch func(string) string // a Google Drive path -> its file on disk ("" = not available); nil = no Drive
+}
+
+// IsDrive: a file in Google Drive (gdrive:// paths, see package gdrive).
+func IsDrive(p string) bool { return strings.HasPrefix(p, "gdrive://") }
+
+// ErrDrive: moving and deleting files in Google Drive is not there yet.
+var ErrDrive = errors.New("файлы из Google Drive пока нельзя удалять и раскладывать по подборкам")
+
+// OpenPath: where a stored path can be read here (a Drive file is downloaded to the cache); "" = nowhere.
+func (c *Config) OpenPath(p string) string {
+	if !IsDrive(p) {
+		return p
+	}
+	if c.Fetch == nil {
+		return ""
+	}
+	return c.Fetch(p)
 }
 
 // PathMapping: a Windows share prefix of old DB rows (//nas/home/) and its mount point here.

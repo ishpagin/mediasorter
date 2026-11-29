@@ -3,7 +3,8 @@
 // or on a Mediasorter server on the network. Opened at start (?start=1 goes on by itself if already set up).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FolderPlus, Laptop, Loader2, Server, Trash2, TriangleAlert } from '@lucide/vue'
+import { Cloud, FolderPlus, Laptop, Loader2, Server, Trash2, TriangleAlert } from '@lucide/vue'
+import DriveDialog from '@/components/DriveDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
@@ -18,6 +19,8 @@ const sources = ref<string[]>([])
 const server = ref('')
 const busy = ref(false)
 const error = ref('')
+const driveOpen = ref(false)
+const hasDrive = computed(() => sources.value.some((s) => s.startsWith('gdrive://')))
 let timer: ReturnType<typeof setTimeout> | null = null
 
 async function load() {
@@ -49,6 +52,20 @@ async function addFolder() {
   error.value = ''
   const { path } = await desktop.pick()
   if (path && !sources.value.includes(path)) sources.value.push(path)
+}
+
+function addDrive(source: string, label: string) {
+  if (st.value) st.value.labels = { ...st.value.labels, [source]: label }
+  if (!sources.value.includes(source)) sources.value.push(source)
+}
+
+async function setCache(e: Event) {
+  const gb = Number((e.target as HTMLInputElement).value)
+  try {
+    if (st.value) st.value.gdrive = await desktop.driveCache(gb)
+  } catch (err) {
+    error.value = (err as Error).message
+  }
 }
 
 async function startLocal() {
@@ -121,20 +138,34 @@ const pct = computed(() => Math.round((setup.value?.progress ?? 0) * 100))
         <section v-if="mode === 'local'" class="mt-5 flex flex-col gap-3 rounded-xl border bg-card p-5">
           <div class="flex items-center justify-between gap-3">
             <h2 class="font-medium">Папки с фото и видео</h2>
-            <Button size="sm" variant="outline" :disabled="busy || setup?.running" @click="addFolder"><FolderPlus />Добавить папку</Button>
+            <div class="flex gap-2">
+              <Button v-if="st.gdrive?.enabled" size="sm" variant="outline" :disabled="busy || setup?.running" @click="driveOpen = true"><Cloud />Google Drive</Button>
+              <Button size="sm" variant="outline" :disabled="busy || setup?.running" @click="addFolder"><FolderPlus />Добавить папку</Button>
+            </div>
           </div>
+          <DriveDialog v-model:open="driveOpen" :connected="!!st.gdrive?.connected" @add="addDrive"
+                       @connected="st.gdrive && (st.gdrive.connected = true)" @failed="load" />
           <p v-if="!sources.length" class="text-sm text-muted-foreground">
             Выбери одну или несколько папок — подпапки войдут сами. Сетевую папку NAS тоже можно.
           </p>
           <ul class="flex flex-col gap-1">
             <li v-for="(s, i) in sources" :key="s" class="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-1.5 text-sm">
-              <span class="min-w-0 flex-1 truncate" :title="s">{{ s }}</span>
+              <span class="min-w-0 flex-1 truncate" :title="s">{{ st.labels?.[s] ?? s }}</span>
               <Button size="icon-sm" variant="ghost" :aria-label="`Убрать ${s}`" :disabled="busy || setup?.running" @click="sources.splice(i, 1)"><Trash2 /></Button>
             </li>
           </ul>
           <p class="text-xs text-muted-foreground">
             Из этих папок программа только читает. Файлы меняются лишь по твоим действиям (удаление, подборки), и
             удалённое можно вернуть.
+          </p>
+          <label v-if="hasDrive" class="flex items-center gap-2 text-xs text-muted-foreground">
+            Открытые оригиналы из Google Drive хранятся до
+            <input type="number" min="1" max="1000" :value="st.gdrive?.cacheGB ?? 2" class="w-16 rounded-md border bg-background px-2 py-0.5 text-foreground"
+                   @change="setCache" />
+            ГБ, старые удаляются сами.
+          </label>
+          <p v-if="st.gdrive && hasDrive && !st.gdrive.connected" class="flex items-start gap-2 text-sm text-destructive">
+            <TriangleAlert class="mt-0.5 size-4 shrink-0" />Вход в Google Drive устарел: нажми "Google Drive" и войди заново.
           </p>
           <div v-if="setup?.running || (busy && !setup?.ready)" class="flex flex-col gap-1.5" aria-live="polite">
             <div class="flex items-center gap-2 text-sm"><Loader2 class="size-4 animate-spin" />{{ setup?.message || 'Подготовка…' }}</div>

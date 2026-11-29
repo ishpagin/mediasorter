@@ -53,6 +53,11 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	stored := path
+	if path = s.Cfg.OpenPath(path); path == "" {
+		http.Error(w, "оригинал недоступен", http.StatusNotFound)
+		return
+	}
 	if !browserNative[strings.ToLower(filepath.Ext(path))] {
 		// HEIC / RAW / TIFF: the Python side converts (as the old viewer did); if it cannot, the stored preview
 		jpeg, err := s.ML.Convert(path)
@@ -78,5 +83,5 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	http.ServeContent(w, r, filepath.Base(path), st.ModTime(), f)
+	http.ServeContent(w, r, filepath.Base(stored), st.ModTime(), f)
 }

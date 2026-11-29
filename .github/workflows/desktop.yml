@@ -43,6 +43,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 zip unzip
       - run: go install github.com/tc-hib/go-winres@latest
       - run: VERSION=${GITHUB_REF_NAME#v} sh desktop/build-windows.sh
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -63,6 +66,9 @@ jobs:
           cache-dependency-path: web/go.sum
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
       - run: sh desktop/build-linux.sh
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -82,6 +88,9 @@ jobs:
           go-version-file: web/go.mod
           cache-dependency-path: web/go.sum
       - run: VERSION=${GITHUB_REF_NAME#v} sh desktop/build-macos.sh
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
       - name: CoreML gives the same faces and scenes as the CPU (and how much faster)
         continue-on-error: true  # the runner is a VM: CoreML speed there says little about a real Mac
         run: |

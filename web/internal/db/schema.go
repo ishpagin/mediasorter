@@ -247,7 +247,15 @@ func Migrate(d *sql.DB) error {
 	}
 	// without file+person SQLite picks faces_person for "this person on this file" and walks all their faces per row
 	_, err := d.Exec(`CREATE INDEX IF NOT EXISTS faces_file_person ON faces(file_id, person_id);
-		CREATE INDEX IF NOT EXISTS speech_voice ON speech(voice_id);`)
+		CREATE INDEX IF NOT EXISTS speech_voice ON speech(voice_id);
+		CREATE TABLE IF NOT EXISTS drive_files (  -- Google Drive: the file behind a gdrive:// path
+			path   TEXT PRIMARY KEY,
+			id     TEXT NOT NULL,
+			parent TEXT,
+			md5    TEXT
+		);
+		CREATE INDEX IF NOT EXISTS drive_files_id ON drive_files(id);
+		CREATE TABLE IF NOT EXISTS drive_roots (id TEXT PRIMARY KEY, name TEXT NOT NULL);  -- chosen Drive folders`)
 	return err
 }
 

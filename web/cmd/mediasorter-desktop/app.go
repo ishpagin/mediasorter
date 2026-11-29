@@ -22,6 +22,7 @@ import (
 	"github.com/ishpagin/mediasorter/web/internal/core"
 	"github.com/ishpagin/mediasorter/web/internal/db"
 	"github.com/ishpagin/mediasorter/web/internal/engine"
+	"github.com/ishpagin/mediasorter/web/internal/gdrive"
 	"github.com/ishpagin/mediasorter/web/internal/media"
 	"github.com/ishpagin/mediasorter/web/internal/scan"
 	"github.com/ishpagin/mediasorter/web/internal/server"
@@ -46,9 +47,10 @@ func dataDir() (string, error) {
 
 // Settings of the app itself (the folders to scan live in the database).
 type Settings struct {
-	Mode   string   `json:"mode"`   // "" (not chosen yet) | local | remote
-	Server string   `json:"server"` // remote: the server's address
-	Recent []string `json:"recent"` // servers used before
+	Mode    string   `json:"mode"`    // "" (not chosen yet) | local | remote
+	Server  string   `json:"server"`  // remote: the server's address
+	Recent  []string `json:"recent"`  // servers used before
+	CacheGB int      `json:"cacheGB"` // Google Drive originals kept for viewing (0 = 2 GB)
 }
 
 // App: the state behind the window.
@@ -61,10 +63,11 @@ type App struct {
 	mu       sync.Mutex
 	settings Settings
 
-	d   *sql.DB
-	cfg *core.Config
-	eng *engine.Engine
-	mux http.Handler
+	d     *sql.DB
+	cfg   *core.Config
+	eng   *engine.Engine
+	drive *gdrive.Source
+	mux   http.Handler
 
 	systemFF bool // ffmpeg is installed in the system: nothing to download
 
@@ -95,6 +98,8 @@ func newApp(dir string) (*App, error) {
 	// the archive is the user's own folders: nothing is protected by default
 	cfg := &core.Config{DBPath: dbPath, Protected: filepath.Join(dir, "protected.txt")}
 	a.cfg = cfg
+	a.drive = a.driveSource()
+	cfg.Fetch = a.drive.Local
 	a.syncRoots()
 	media.FFmpeg = filepath.Join(a.ffmpegDir(), exeName("ffmpeg"))
 	media.FFprobe = filepath.Join(a.ffmpegDir(), exeName("ffprobe"))
@@ -107,12 +112,13 @@ func newApp(dir string) (*App, error) {
 	}
 	opt := scan.DefaultOptions()
 	opt.Workers = max(1, min(4, runtime.NumCPU()/2))
+	opt.Remote = a.drive
 	a.eng = engine.New(engine.Config{
 		DB:        d,
 		Models:    a.modelsDir(),
 		ORT:       a.ortPath,
 		Sources:   func() []string { return engine.Sources(d, nil) },
-		MapPath:   func(p string) string { return p },
+		MapPath:   cfg.OpenPath,
 		Scan:      opt,
 		Load:      "eco", // a friend's computer must stay usable during the scan; "max" is offered in the UI
 		ASR:       os.Getenv("MS_ASR_URL"),
@@ -134,6 +140,9 @@ func newApp(dir string) (*App, error) {
 func (a *App) syncRoots() {
 	var m []core.PathMapping
 	for _, s := range engine.Sources(a.d, nil) {
+		if gdrive.IsPath(s) {
+			continue
+		}
 		m = append(m, core.PathMapping{Win: s, Local: s})
 	}
 	a.cfg.PathMap = m
@@ -226,6 +235,7 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("POST /api/desktop/pick", a.pick)
 	mux.HandleFunc("POST /api/desktop/local", a.local)
 	mux.HandleFunc("POST /api/desktop/remote", a.remote)
+	a.driveRoutes(mux)
 	mux.HandleFunc("POST /api/desktop/scan", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := a.eng.StartJob("scan"); err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
@@ -261,7 +271,7 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"mode": s.Mode, "server": s.Server, "recent": s.Recent,
 		"sources": engine.Sources(a.d, []string{}), "files": files, "lastScan": last,
-		"setup": st, "dataDir": a.dir,
+		"setup": st, "dataDir": a.dir, "labels": a.drive.Labels(), "gdrive": a.driveState(),
 	})
 }
 
@@ -285,6 +295,10 @@ func (a *App) local(w http.ResponseWriter, r *http.Request) {
 	}
 	var clean []string
 	for _, s := range req.Sources {
+		if gdrive.IsPath(s) {
+			clean = append(clean, s)
+			continue
+		}
 		if st, err := os.Stat(s); err != nil || !st.IsDir() {
 			http.Error(w, "папка не найдена: "+s, http.StatusBadRequest)
 			return

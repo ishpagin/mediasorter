@@ -132,13 +132,22 @@ export interface DesktopState {
   lastScan: string
   setup: { running: boolean; message: string; progress: number; error: string; ready: boolean }
   dataDir: string
+  labels: Record<string, string> | null // gdrive://<id> -> "Google Drive: <name>"
+  gdrive: DriveState
 }
+
+export interface DriveState { enabled: boolean; connected: boolean; cacheGB: number }
+export interface DriveFolder { id: string; name: string }
 
 export const desktop = {
   state: () => get<DesktopState>('/api/desktop/state'),
   pick: () => post<{ path: string }>('/api/desktop/pick'),
   local: (sources: string[]) => post<{ ok: boolean }>('/api/desktop/local', { sources }),
   remote: (server: string) => post<{ url: string }>('/api/desktop/remote', { server }),
+  driveConnect: () => post<DriveState>('/api/desktop/gdrive/connect'),
+  driveFolders: (parent: string) => get<DriveFolder[]>('/api/desktop/gdrive/folders?parent=' + encodeURIComponent(parent)),
+  driveAdd: (id: string) => post<{ source: string; label: string }>('/api/desktop/gdrive/add', { id }),
+  driveCache: (gb: number) => post<DriveState>('/api/desktop/gdrive/cache', { gb }),
 }
 
 export const api = {
