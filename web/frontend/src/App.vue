@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import {
-  Bookmark, Copy, FolderSync, House, Image, Images, Layers, Link, Menu, Moon, Plug, Plus, Search, Sun, Trash2, Undo2, UserMinus,
+  Bookmark, Copy, House, Image, Images, Layers, Link, Menu, Moon, Plug, Plus, Search, Sun, Trash2, Undo2, UserMinus,
   UserPlus, Users, Video,
 } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
-import { desktop } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -24,7 +23,7 @@ const settings = useSettings()
 const actions = useActions()
 const jobs = useJobs()
 const route = useRoute()
-const isDesktop = ref(false) // the desktop app (local mode) has its own settings page
+const isDesktop = computed(() => !!jobs.desk) // the desktop app (local mode) has its own settings page
 // link back to my homenet only on my own server copy, not in the public builds
 const homenet = location.hostname.endsWith('.homenet.shpagin.dev')
 const meta = computed(() => actions.meta)
@@ -101,7 +100,6 @@ onMounted(() => {
   void actions.loadMeta()
   void actions.refreshUndo()
   void jobs.check()
-  desktop.state().then(() => { isDesktop.value = true }, () => {})
 })
 </script>
 
@@ -121,7 +119,7 @@ onMounted(() => {
         <div v-if="menu && narrow" class="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200" @click="menu = false" />
       </Transition>
       <aside :class="menu ? 'translate-x-0' : '-translate-x-full'" :inert="narrow && !menu"
-             class="fixed inset-y-0 left-0 z-50 flex w-[min(288px,85vw)] flex-col gap-4 overflow-y-auto overscroll-contain border-r bg-sidebar px-3 py-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-sidebar-foreground transition-transform duration-200 ease-out md:static md:z-auto md:w-auto md:translate-x-0 md:transition-none"
+             class="fixed inset-y-0 left-0 z-50 flex w-[min(288px,85vw)] flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain border-r bg-sidebar px-3 py-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-sidebar-foreground transition-transform duration-200 ease-out md:static md:z-auto md:w-auto md:translate-x-0 md:transition-none"
              @touchstart.passive="swipeStart" @touchend="swipeEnd">
         <div class="flex items-center justify-between gap-1">
           <RouterLink to="/files" class="flex items-center gap-2.5 px-2 py-1 text-[17px] font-semibold">
@@ -170,21 +168,16 @@ onMounted(() => {
                 </PopoverContent>
               </Popover>
             </div>
-            <div class="inline-flex w-fit rounded-lg border p-0.5">
-              <Button size="xs" :variant="settings.copyMode ? 'ghost' : 'secondary'" @click="settings.copyMode = false">
-                <Bookmark />Перемещать
+            <div class="flex rounded-lg border p-0.5">
+              <Button size="xs" class="min-w-0 flex-1" :variant="settings.copyMode ? 'ghost' : 'secondary'" @click="settings.copyMode = false">
+                <Bookmark /><span class="truncate">Перемещать</span>
               </Button>
-              <Button size="xs" :variant="settings.copyMode ? 'secondary' : 'ghost'" @click="settings.copyMode = true">
-                <Copy />Копировать
+              <Button size="xs" class="min-w-0 flex-1" :variant="settings.copyMode ? 'secondary' : 'ghost'" @click="settings.copyMode = true">
+                <Copy /><span class="truncate">Копировать</span>
               </Button>
             </div>
           </div>
           <JobBar />
-          <Button variant="ghost" size="sm" class="justify-start" :disabled="!!jobs.job?.running"
-                  :title="`Найти новые и изменённые фото и разобрать их. Это и так делается само ${isDesktop ? 'при запуске программы' : 'каждую ночь'}`"
-                  @click="jobs.start('scan')">
-            <FolderSync />Обновить архив
-          </Button>
           <Button v-if="isDesktop" as-child variant="ghost" size="sm" class="justify-start">
             <RouterLink to="/connect"><Plug />Папки и подключение</RouterLink>
           </Button>

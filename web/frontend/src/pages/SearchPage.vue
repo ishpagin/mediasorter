@@ -10,8 +10,10 @@ import SpeechOffer from '@/components/SpeechOffer.vue'
 import { api } from '@/api'
 import { useFileList } from '@/composables/useFileList'
 import { useQuery } from '@/composables/useQuery'
+import { useJobs } from '@/stores/jobs'
 
 const { q, set, route } = useQuery()
+const jobs = useJobs()
 const text = ref(q('q'))
 watchDebounced(text, (v) => set('q', v.trim()), { debounce: 500 })
 watch(() => route.query.q, (v) => { if ((v ?? '') !== text.value.trim()) text.value = (v as string) ?? '' })
@@ -34,6 +36,7 @@ const { data, loading, error } = useFileList(api.search, () =>
       </label>
     </header>
     <SpeechOffer />
+    <p v-if="jobs.scanCount" class="px-3 pb-2 text-[13px] text-muted-foreground md:px-6">Ищу только среди разобранных: {{ jobs.scanCount }}</p>
     <div v-if="!q('q')" class="flex flex-col gap-3 px-3 md:px-6 py-8 text-muted-foreground">
       <p>Опиши словами, что на фото (на русском или английском) или что говорят в видео. Например:</p>
       <div class="flex flex-wrap gap-2">

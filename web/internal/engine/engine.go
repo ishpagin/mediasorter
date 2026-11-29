@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ type Config struct {
 	Models  string              // folder with det_10g.onnx, w600k_r50.onnx, siglip2/
 	ORT     func() string       // ONNX Runtime library ("" = default name), asked on first use
 	Sources func() []string     // folders to scan (read each time: the user may change them)
+	Label   func(string) string // a source as the user named it ("" or nil = the folder name)
 	MapPath func(string) string // a stored path -> a path openable here
 	Scan    scan.Options
 	Load    string // default load mode: "eco" or "max" ("" = max); the user's choice is kept in settings
@@ -168,7 +170,7 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if name == "" {
-		return e.job, nil
+		return e.status(), nil
 	}
 	if _, ok := jobNames[name]; !ok {
 		return e.job, fmt.Errorf("unknown job")
@@ -220,7 +222,7 @@ func (e *Engine) Rescan() error {
 	e.mu.Lock()
 	if e.job.Running && e.job.Name != nil && *e.job.Name == "scan" && e.cancel != nil {
 		e.restart = true
-		e.job.Message = "папки изменились, начинаю заново…"
+		e.job.Stage, e.job.Message = "restart", "folders changed, starting over"
 		e.cancel()
 		e.mu.Unlock()
 		return nil
@@ -254,7 +256,7 @@ func (e *Engine) SetLoad(mode string) error {
 	defer e.mu.Unlock()
 	if e.job.Running && e.job.Name != nil && *e.job.Name == "scan" && e.cancel != nil {
 		e.restart = true
-		e.job.Message = "меняю режим нагрузки…"
+		e.job.Stage, e.job.Message = "load", "switching the load mode"
 		e.cancel()
 	}
 	return nil
@@ -278,7 +280,10 @@ func (e *Engine) Running() bool {
 	return e.job.Running
 }
 
-func (e *Engine) progress(lo, hi float64) scan.Progress {
+func (e *Engine) progress(lo, hi float64) scan.Progress { return e.stage(lo, hi, "") }
+
+// stage: progress that also names the stage for the UI; "scan" is listing (no total yet) or analyze.
+func (e *Engine) stage(lo, hi float64, stage string) scan.Progress {
 	return func(done, total int, msg string) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -287,7 +292,122 @@ func (e *Engine) progress(lo, hi float64) scan.Progress {
 			f = float64(done) / float64(total)
 		}
 		e.job.Progress = lo + (hi-lo)*min(1, f)
-		e.job.Message = msg
+		e.job.Message, e.job.Done, e.job.Total = msg, done, total
+		switch {
+		case stage == "scan" && total == 0:
+			e.job.Stage = "listing"
+		case stage == "scan":
+			e.job.Stage = "analyze"
+		case stage != "":
+			e.job.Stage = stage
+		}
+	}
+}
+
+// status: the job plus what the UI needs around it (call with e.mu held).
+func (e *Engine) status() ml.Job {
+	j := e.job
+	if j.Running {
+		e.cfg.DB.QueryRow("SELECT COUNT(*) FROM files WHERE n_faces > 0").Scan(&j.Faces)
+		e.cfg.DB.QueryRow("SELECT COUNT(*) FROM files WHERE error IS NOT NULL").Scan(&j.Unreadable)
+		return j
+	}
+	var v string
+	if e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'last_scan_result'").Scan(&v) == nil {
+		j.Last = json.RawMessage(v)
+	}
+	return j
+}
+
+// ScanResult: how the last full scan ended, kept so the UI can say it after a restart of the app.
+type ScanResult struct {
+	At     string      `json:"at"`
+	Status string      `json:"status"` // ok, partial (some sources failed), failed, stopped
+	Files  int         `json:"files"`  // new or changed files analysed
+	Total  int         `json:"total"`  // files in the archive
+	People int         `json:"people"`
+	Done   int         `json:"done,omitempty"` // stopped or failed while analysing: done of Of
+	Of     int         `json:"of,omitempty"`
+	Code   string      `json:"code,omitempty"` // see errCode; no_sources when none is chosen
+	Error  string      `json:"error,omitempty"`
+	Failed []SourceErr `json:"failed,omitempty"`
+}
+
+// SourceErr: a source the scan could not go through.
+type SourceErr struct {
+	Source string `json:"source"`
+	Label  string `json:"label"`
+	Code   string `json:"code"`
+	Error  string `json:"error"`
+}
+
+// errCode: why a source failed, for the UI to word and offer the right button.
+func errCode(err error) string {
+	switch {
+	case errors.Is(err, scan.ErrSignIn):
+		return "drive_relogin"
+	case errors.Is(err, scan.ErrUnavailable):
+		return "drive_offline"
+	case errors.Is(err, scan.ErrMissing):
+		return "folder_missing"
+	}
+	return "other"
+}
+
+func (e *Engine) label(src string) string {
+	if e.cfg.Label != nil {
+		if l := e.cfg.Label(src); l != "" {
+			return l
+		}
+	}
+	return filepath.Base(src)
+}
+
+// saveResult keeps how the scan ended; a scan that starts over (new folders, load mode) keeps nothing.
+func (e *Engine) saveResult(ctx context.Context, res *ScanResult, err error) {
+	e.mu.Lock()
+	restarting, job := e.restart, e.job
+	e.mu.Unlock()
+	if restarting {
+		return
+	}
+	res.At = time.Now().Format(time.RFC3339)
+	switch {
+	case ctx.Err() != nil:
+		res.Status = "stopped"
+	case err != nil:
+		res.Status, res.Error = "failed", err.Error()
+		if res.Code == "" {
+			res.Code = errCode(err)
+		}
+	case len(res.Failed) > 0:
+		res.Status = "partial"
+	default:
+		res.Status = "ok"
+	}
+	if res.Status != "ok" && res.Of == 0 && job.Stage == "analyze" {
+		res.Done, res.Of = job.Done, job.Total
+	}
+	e.cfg.DB.QueryRow("SELECT COUNT(*) FROM files").Scan(&res.Total)
+	e.cfg.DB.QueryRow("SELECT COUNT(*) FROM persons WHERE hidden = 0 AND n_files >= 2").Scan(&res.People)
+	b, _ := json.Marshal(res)
+	e.cfg.DB.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('last_scan_result', ?)", string(b))
+}
+
+// earlyPeople: during the first scan people are sorted out every 500 files (at most every 20 minutes),
+// so the first ones show up in under an hour instead of at the very end. Progress is called from the
+// goroutine that writes the scan results, so this never writes at the same time as the scan.
+func (e *Engine) earlyPeople(p scan.Progress) scan.Progress {
+	last, at := 0, time.Now()
+	return func(done, total int, msg string) {
+		p(done, total, msg)
+		if total == 0 || done == total || done-last < 500 || time.Since(at) < 20*time.Minute {
+			return
+		}
+		last, at = done, time.Now()
+		if _, err := scan.Cluster(e.cfg.DB, scan.DefaultClusterOptions(), nil); err != nil {
+			log.Printf("early people: %v", err)
+		}
 	}
 }
 
@@ -341,11 +461,21 @@ func (e *Engine) run(ctx context.Context, name string) (string, error) {
 
 // Nightly: scan every source, then people, scene vectors and tags, stacks and their quality.
 // A missing source (an unmounted NAS) is skipped, never emptied; nothing scanned = stop.
-func (e *Engine) Nightly(ctx context.Context) (string, error) {
+func (e *Engine) Nightly(ctx context.Context) (msg string, err error) {
+	var res ScanResult
+	defer func() { e.saveResult(ctx, &res, err) }()
 	srcs := e.cfg.Sources()
 	if len(srcs) == 0 {
+		res.Code = "no_sources"
 		return "", fmt.Errorf("не выбрана папка с фото")
 	}
+	e.mu.Lock()
+	if e.job.Stage != "restart" && e.job.Stage != "load" { // those stay up until the listing starts
+		e.job.Stage = "prepare"
+	}
+	e.mu.Unlock()
+	var people int
+	e.cfg.DB.QueryRow("SELECT COUNT(*) FROM persons").Scan(&people)
 	opt := e.scanOptions()
 	m, err := scan.LoadModels(e.cfg.Models, opt)
 	if err != nil {
@@ -355,42 +485,61 @@ func (e *Engine) Nightly(ctx context.Context) (string, error) {
 	total, scanned := 0, 0
 	for i, src := range srcs {
 		lo := 0.7 * float64(i) / float64(len(srcs))
-		n, err := scan.Scan(ctx, e.cfg.DB, m, src, opt, e.progress(lo, lo+0.7/float64(len(srcs))))
+		e.mu.Lock()
+		e.job.Source = e.label(src)
+		e.mu.Unlock()
+		p := e.stage(lo, lo+0.7/float64(len(srcs)), "scan")
+		if people == 0 {
+			p = e.earlyPeople(p)
+		}
+		n, err := scan.Scan(ctx, e.cfg.DB, m, src, opt, p)
+		total += n
 		if ctx.Err() != nil {
 			m.Close()
 			return "", ctx.Err()
 		}
 		if err != nil {
 			log.Printf("scan %s: %v", src, err)
+			e.mu.Lock()
+			if e.job.Stage == "analyze" && res.Of == 0 {
+				res.Done, res.Of = e.job.Done, e.job.Total
+			}
+			e.mu.Unlock()
+			res.Failed = append(res.Failed, SourceErr{Source: src, Label: e.label(src), Code: errCode(err), Error: err.Error()})
 			continue
 		}
-		total += n
 		scanned++
 	}
+	e.mu.Lock()
+	e.job.Source = ""
+	e.mu.Unlock()
+	res.Files = total
 	if scanned == 0 {
 		m.Close()
-		return "", fmt.Errorf("ни одна папка не найдена (NAS не подключён?)")
+		res.Code = res.Failed[0].Code
+		return "", fmt.Errorf("ни одну папку не удалось разобрать: %s", res.Failed[0].Error)
 	}
-	if _, err := scan.Embed(e.cfg.DB, m.Clip, e.progress(0.7, 0.75)); err != nil {
+	if _, err := scan.Embed(e.cfg.DB, m.Clip, e.stage(0.7, 0.75, "embed")); err != nil {
 		m.Close()
 		return "", err
 	}
 	m.Close()
 	steps := []struct {
-		at  float64
-		msg string
-		f   func() error
+		at    float64
+		msg   string
+		stage string
+		f     func() error
 	}{
-		{0.75, "люди", func() error { _, err := scan.Cluster(e.cfg.DB, scan.DefaultClusterOptions(), nil); return err }},
-		{0.8, "сюжеты", func() error {
+		{0.75, "люди", "people", func() error { _, err := scan.Cluster(e.cfg.DB, scan.DefaultClusterOptions(), nil); return err }},
+		{0.8, "сюжеты", "scenes", func() error {
 			t, err := e.textModel()
 			if err == nil {
 				err = scan.Tag(e.cfg.DB, t)
 			}
 			return err
 		}},
-		{0.85, "стопки", func() error { _, _, err := scan.BuildStacks(e.cfg.DB, nil); return err }},
-		{0.9, "качество в стопках", func() error {
+		{0.85, "стопки", "stacks", func() error { _, _, err := scan.BuildStacks(e.cfg.DB, nil); return err }},
+		{0.9, "качество в стопках", "quality", func() error {
 			t, err := e.textModel()
 			if err == nil {
 				_, err = scan.Score(ctx, e.cfg.DB, t, e.cfg.MapPath, opt.Workers*2, nil)
@@ -399,7 +548,7 @@ func (e *Engine) Nightly(ctx context.Context) (string, error) {
 		}},
 	}
 	for _, s := range steps {
-		e.progress(s.at, s.at)(0, 1, s.msg)
+		e.stage(s.at, s.at, s.stage)(0, 1, s.msg)
 		if err := s.f(); err != nil {
 			return "", fmt.Errorf("%s: %w", s.msg, err)
 		}
@@ -410,9 +559,9 @@ func (e *Engine) Nightly(ctx context.Context) (string, error) {
 	e.cfg.DB.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('last_scan', ?)", time.Now().Format(time.RFC3339))
 	b, _ := json.Marshal(srcs)
 	e.cfg.DB.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('last_scan_sources', ?)", string(b))
-	msg := fmt.Sprintf("Готово: новых или изменённых файлов %d", total)
+	msg = fmt.Sprintf("Готово: новых или изменённых файлов %d", total)
 	if e.SpeechMode() != "" { // after last_scan: a speech service that is down must not make every start rescan
-		if _, err := e.speech(ctx, e.progress(0.95, 1)); err != nil {
+		if _, err := e.speech(ctx, e.stage(0.95, 1, "speech")); err != nil {
 			log.Printf("speech: %v", err)
 			msg += "; речь не распознана: " + err.Error()
 		}

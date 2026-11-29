@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useIntersectionObserver, watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { Eye, EyeOff, Merge, Mic, Search, UserPlus } from '@lucide/vue'
+import { Eye, EyeOff, Merge, Mic, Search, UserPlus, Users } from '@lucide/vue'
+import EmptyState from '@/components/EmptyState.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -13,11 +14,14 @@ import { api, faceUrl, type Person } from '@/api'
 import { useQuery } from '@/composables/useQuery'
 import { useActions } from '@/stores/actions'
 import { useSettings } from '@/stores/settings'
+import { useJobs } from '@/stores/jobs'
+import { num, plural } from '@/lib/scan'
 
 const { q, set } = useQuery()
 const router = useRouter()
 const actions = useActions()
 const settings = useSettings()
+const jobs = useJobs()
 
 const search = ref(q('q'))
 watchDebounced(search, (v) => set('q', v.trim()), { debounce: 300 })
@@ -41,6 +45,28 @@ async function load() {
   selected.value = selected.value.filter((id) => people.value.some((p) => p.id === id))
 }
 watch(() => [q('q'), q('min'), q('hidden'), settings.showVideo, actions.version], () => { shown.value = 120; void load() }, { immediate: true })
+// the first scan regroups people every 500 files: pick that up without a reload
+watch(() => (jobs.scanning && jobs.job?.stage === 'analyze' ? Math.floor((jobs.job?.done ?? 0) / 500) : -1), (v) => { if (v >= 0) void load() })
+
+// why nobody is listed; null = a filter hides them ("Никого не нашлось.")
+const empty = computed(() => {
+  const j = jobs.job, s = jobs.status
+  if (q('q') || hidden.value) return null
+  if (jobs.scanning) return {
+    title: 'Люди появятся по ходу разбора',
+    detail: j?.stage === 'analyze' && j.total ? `Разобрано ${num(j.done)} из ${num(j.total)}, лица нашлись на ${num(j.faces)} фото.` : s.title,
+  }
+  if (j?.running || actions.meta?.faces) return null
+  if (jobs.noSources) return { title: 'Сначала выбери папки с фото', action: s.action }
+  const r = j?.last
+  if (!r) return { title: s.title, detail: s.detail, action: s.action }
+  if (r.status !== 'ok') return { title: 'Разбор не закончился', detail: s.detail || s.title, action: s.action }
+  return {
+    title: 'На фото не нашлось лиц',
+    detail: `Разобрано ${num(r.total)} ${plural(r.total, ['файл', 'файла', 'файлов'])}. Если лица там точно есть, проверь, те ли папки выбраны`,
+    action: jobs.desk ? { kind: 'connect' as const, label: 'Папки и подключение' } : undefined,
+  }
+})
 
 const unit = computed(() => (settings.showVideo ? 'файлов' : 'фото'))
 const names = ref<Record<number, string>>({})
@@ -75,7 +101,10 @@ function onlyThem() {
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <header class="flex flex-wrap items-center gap-3 px-3 md:px-6 pb-3 pt-4">
-      <h1 class="mr-auto text-xl font-semibold tracking-tight">Люди</h1>
+      <div class="mr-auto">
+        <h1 class="text-xl font-semibold tracking-tight">Люди</h1>
+        <p v-if="jobs.scanning && people.length" class="text-[13px] text-muted-foreground">Пока идёт разбор, список людей может меняться</p>
+      </div>
       <div class="relative">
         <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input v-model="search" placeholder="Имя или номер" class="h-8 w-56 pl-8" aria-label="Поиск по имени" />
@@ -100,7 +129,10 @@ function onlyThem() {
       </span>
     </div>
     <div class="flex-1 overflow-y-auto px-3 md:px-6 py-4">
-      <p v-if="!loading && !people.length" class="py-16 text-center text-muted-foreground">Никого не нашлось.</p>
+      <template v-if="!loading && !people.length">
+        <EmptyState v-if="empty" :icon="Users" :title="empty.title" :detail="empty.detail" :action="empty.action" />
+        <p v-else class="py-16 text-center text-muted-foreground">Никого не нашлось.</p>
+      </template>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">
         <div v-for="p in people.slice(0, shown)" :key="p.id"
              class="group flex flex-col gap-2 rounded-xl border bg-card p-2 transition-colors"

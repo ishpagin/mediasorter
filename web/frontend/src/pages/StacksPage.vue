@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import ListView from '@/components/ListView.vue'
 import KeepConfirm from '@/components/KeepConfirm.vue'
-import JobBar from '@/components/JobBar.vue'
 import { api } from '@/api'
 import { useFileList } from '@/composables/useFileList'
 import { useKeep } from '@/composables/useKeep'
@@ -54,13 +53,14 @@ const busy = computed(() => !!jobs.job?.running)
         <Button v-if="data?.groups" size="sm" variant="destructive" @click="keep.plan('best', [])"><CheckCheck />Оставить только лучшие во всех стопках</Button>
         <RouterLink to="/copies" class="ml-auto flex items-center gap-1.5 text-muted-foreground hover:text-foreground"><Copy class="size-4" />Копии одного кадра — в разделе «Копии»</RouterLink>
       </div>
-      <JobBar />
+      <p v-if="jobs.scanning" class="text-[13px] text-muted-foreground">Стопки соберу в конце разбора</p>
+      <p v-else-if="busy" class="text-[13px] text-muted-foreground">{{ jobs.status.title }}</p>
       <p v-if="data?.groups" class="text-[13px] text-muted-foreground">
         {{ data.groups.toLocaleString('ru') }} стопок · если оставить только лучшие, уйдёт {{ data.extra.toLocaleString('ru') }}
         <template v-if="data.todo"> · ещё {{ data.todo.toLocaleString('ru') }} фото без оценки</template>
       </p>
       <p v-if="data?.state === 'noclip'" class="text-muted-foreground">Сначала нужно посчитать векторы картинок (это делает ночной разбор).</p>
-      <p v-if="data?.state === 'empty'" class="text-muted-foreground">Стопок ещё нет — нажми «Собрать стопки» (около минуты).</p>
+      <p v-if="data?.state === 'empty' && !jobs.scanning" class="text-muted-foreground">Стопок ещё нет. Нажми "Собрать стопки", это около минуты.</p>
     </header>
     <ListView :data="data" :loading="loading" :error="error">
       <template #actions="{ ids }">

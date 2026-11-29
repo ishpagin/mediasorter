@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import ListView from '@/components/ListView.vue'
 import KeepConfirm from '@/components/KeepConfirm.vue'
-import JobBar from '@/components/JobBar.vue'
 import { api } from '@/api'
 import { useFileList } from '@/composables/useFileList'
 import { useKeep } from '@/composables/useKeep'
@@ -53,12 +52,13 @@ const gb = computed(() => ((data.value?.bytes ?? 0) / 2 ** 30).toFixed(1))
         </div>
         <Button v-if="data?.groups" size="sm" variant="destructive" class="ml-auto" @click="keep.plan('best', [])"><CheckCheck />Оставить по одному во всех группах</Button>
       </div>
-      <JobBar />
+      <p v-if="jobs.scanning" class="text-[13px] text-muted-foreground">Копии найду в конце разбора</p>
+      <p v-else-if="jobs.job?.running" class="text-[13px] text-muted-foreground">{{ jobs.status.title }}</p>
       <p v-if="data?.groups" class="text-[13px] text-muted-foreground">
         {{ data.groups.toLocaleString('ru') }} групп · если оставить по одному, уйдёт {{ data.extra.toLocaleString('ru') }} файлов ({{ gb }} ГБ)
       </p>
       <p v-if="data?.state === 'noclip'" class="text-muted-foreground">Сначала нужно посчитать векторы картинок (это делает ночной разбор).</p>
-      <div v-if="data?.state === 'empty'" class="flex items-center gap-3">
+      <div v-if="data?.state === 'empty' && !jobs.scanning" class="flex items-center gap-3">
         <span class="text-muted-foreground">Копии ещё не искали.</span>
         <Button size="sm" :disabled="!!jobs.job?.running" @click="jobs.start('stacks_build')"><Search />Найти копии</Button>
       </div>

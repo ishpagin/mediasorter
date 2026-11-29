@@ -65,12 +65,12 @@ func (s *Source) Owns(src string) bool { return IsPath(src) }
 func (s *Source) List(ctx context.Context, src string, keep func(name string) bool) ([]scan.RemoteFile, error) {
 	d, err := s.drive()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", scan.ErrSignIn, err)
 	}
 	root := strings.TrimSuffix(strings.TrimPrefix(src, Prefix), "/")
 	files, err := d.Walk(ctx, root, keep)
 	if err != nil {
-		return nil, err
+		return nil, unavailable(err)
 	}
 	prefix := Prefix + root + "/"
 	tx, err := s.DB.Begin()
@@ -109,13 +109,21 @@ func (s *Source) Fetch(ctx context.Context, path string) (string, func(), error)
 	}
 	d, err := s.drive()
 	if err != nil {
-		return "", nil, fmt.Errorf("%w: %w", scan.ErrUnavailable, err)
+		return "", nil, fmt.Errorf("%w: %w", scan.ErrSignIn, err)
 	}
 	p, done, err := s.Cache.temp(ctx, d, id, strings.ToLower(filepath.Ext(path)))
-	if errors.Is(err, ErrRelogin) || errors.Is(err, errOffline) {
-		err = fmt.Errorf("%w: %w", scan.ErrUnavailable, err)
+	return p, done, unavailable(err)
+}
+
+// unavailable marks a Drive error the scan must stop on (signed out, offline); others stay as they are.
+func unavailable(err error) error {
+	switch {
+	case errors.Is(err, ErrRelogin):
+		return fmt.Errorf("%w: %w", scan.ErrSignIn, err)
+	case errors.Is(err, errOffline):
+		return fmt.Errorf("%w: %w", scan.ErrUnavailable, err)
 	}
-	return p, done, err
+	return err
 }
 
 // Local: a Drive path -> the file in the cache (downloaded now if needed), any other path as is; "" when

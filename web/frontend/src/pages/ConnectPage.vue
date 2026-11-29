@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { desktop, type DesktopState } from '@/api'
+import { toast } from 'vue-sonner'
+import { useJobs } from '@/stores/jobs'
 
 const route = useRoute()
+const jobs = useJobs()
 const router = useRouter()
 const st = ref<DesktopState | null>(null)
 const notDesktop = ref(false)
@@ -72,12 +75,15 @@ async function startLocal() {
   busy.value = true
   error.value = ''
   try {
-    await desktop.local(sources.value)
+    const wasScanning = jobs.scanning
+    await desktop.local(sources.value) // 409 with a text error when the scan could not start
+    toast.success(wasScanning ? 'Папки сохранены. Разбор начнётся заново, уже разобранное не потеряется.' : 'Папки сохранены, начинаю разбор')
+    const go = () => { void jobs.check(); void router.replace('/people') } // check: follow the scan the backend started
     await load()
-    if (st.value?.setup.ready) return void router.replace('/people')
+    if (st.value?.setup.ready) return go()
     const wait = async () => { // models are downloading: stay here and show it
       await load()
-      if (st.value?.setup.ready) return void router.replace('/people')
+      if (st.value?.setup.ready) return go()
       if (!st.value?.setup.error) setTimeout(wait, 700)
     }
     await wait()

@@ -45,6 +45,12 @@ type Remote interface {
 // it, and the scan stops instead of marking every file left as unreadable.
 var ErrUnavailable = errors.New("source unavailable")
 
+// ErrSignIn: a remote source needs the user to sign in again (wraps ErrUnavailable).
+var ErrSignIn = fmt.Errorf("%w: sign-in needed", ErrUnavailable)
+
+// ErrMissing: a folder source is not there (an unmounted NAS, a removed disk).
+var ErrMissing = errors.New("folder not found")
+
 // RemoteFile: a file of a remote source; Path is what the database stores.
 type RemoteFile struct {
 	Path        string
@@ -68,7 +74,7 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 			return 0, err
 		}
 		if st, err := os.Stat(src); err != nil || !st.IsDir() {
-			return 0, fmt.Errorf("%s is not a folder (NAS not mounted?): nothing scanned", src)
+			return 0, fmt.Errorf("%s: %w (NAS not mounted?): nothing scanned", src, ErrMissing)
 		}
 	}
 	known := map[string][2]int64{}
@@ -97,10 +103,10 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 	found := 0
 	listed := func() { // a big folder (or Google Drive) takes a while to list: say it is going
 		if found++; found%200 == 0 {
-			logf(progress, 0, 0, "Получаю список файлов: %d", found)
+			logf(progress, found, 0, "listing: %d files", found)
 		}
 	}
-	logf(progress, 0, 0, "Получаю список файлов…")
+	logf(progress, 0, 0, "listing %s", src)
 	add := func(p, kind string, sz, mt int64) {
 		seen[p] = true
 		if k, ok := known[p]; !ok || k != [2]int64{sz, mt} {

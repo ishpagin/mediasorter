@@ -10,9 +10,11 @@ import SpeechOffer from '@/components/SpeechOffer.vue'
 import { api } from '@/api'
 import { useFileList } from '@/composables/useFileList'
 import { useQuery } from '@/composables/useQuery'
+import { useJobs } from '@/stores/jobs'
 
 const props = defineProps<{ view: string; title: string }>()
 const { q, set, route } = useQuery()
+const jobs = useJobs()
 
 const ALL = 'all' // "no filter" in the selects (an empty value is reserved by them)
 const place = ref(q('place'))
@@ -51,6 +53,7 @@ const cats = computed(() => data.value?.cats ?? [])
       </div>
     </header>
     <SpeechOffer v-if="view === 'videos'" />
+    <p v-if="jobs.scanCount" class="px-3 pb-2 text-[13px] text-muted-foreground md:px-6">Показываю разобранное: {{ jobs.scanCount }}</p>
     <ListView :data="data" :loading="loading" :error="error" :videos-page="view === 'videos'" />
   </div>
 </template>

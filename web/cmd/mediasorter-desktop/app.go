@@ -118,6 +118,7 @@ func newApp(dir string) (*App, error) {
 		Models:    a.modelsDir(),
 		ORT:       a.ortPath,
 		Sources:   func() []string { return engine.Sources(d, nil) },
+		Label:     func(s string) string { return a.drive.Labels()[s] },
 		MapPath:   cfg.OpenPath,
 		Scan:      opt,
 		Load:      "eco", // a friend's computer must stay usable during the scan; "max" is offered in the UI
@@ -212,12 +213,16 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if !a.eng.Running() {
 		return false
 	}
+	// macOS shows these buttons (without them only "OK", which answered ""); Windows shows its own Yes/No
 	res, _ := wrt.MessageDialog(ctx, wrt.MessageDialogOptions{
-		Type:    wrt.QuestionDialog,
-		Title:   "Идёт разбор фото",
-		Message: "Закрыть Mediasorter? Разбор продолжится при следующем запуске с того же места.",
+		Type:          wrt.QuestionDialog,
+		Title:         "Разбор фото ещё идёт",
+		Message:       "Закрыть Mediasorter сейчас? Готовое сохранится, а при следующем запуске разбор продолжится с того же места.",
+		Buttons:       []string{"Закрыть", "Продолжить разбор"},
+		DefaultButton: "Закрыть",
+		CancelButton:  "Продолжить разбор",
 	})
-	return !(res == "Yes" || res == "Ok" || res == "OK" || res == "Да")
+	return !(res == "Закрыть" || res == "Yes" || res == "Ok" || res == "OK" || res == "Да")
 }
 
 func (a *App) shutdown() {
@@ -260,7 +265,7 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	a.setupMu.Lock()
 	st := map[string]any{"running": a.setupRun, "message": a.setupMsg, "progress": a.setupF, "error": a.setupErr,
-		"ready": setup.ModelsReady(a.modelsDir()) && (a.systemFF || setup.FFmpegReady(a.ffmpegDir()))}
+		"ready": a.ready()}
 	a.setupMu.Unlock()
 	var files int
 	a.d.QueryRow("SELECT COUNT(*) FROM files").Scan(&files)
@@ -318,8 +323,21 @@ func (a *App) local(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	a.prepare(true)
+	a.setupMu.Lock()
+	busy := a.setupRun
+	a.setupMu.Unlock()
+	if busy || !a.ready() { // the scan starts once the download is done
+		a.prepare(true)
+	} else if err := a.eng.Rescan(); err != nil { // say it now: a scan that silently did not start cost a night
+		http.Error(w, "разбор не запустился: "+err.Error(), http.StatusConflict)
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// ready: the models and ffmpeg are downloaded.
+func (a *App) ready() bool {
+	return setup.ModelsReady(a.modelsDir()) && (a.systemFF || setup.FFmpegReady(a.ffmpegDir()))
 }
 
 // prepare downloads the models and ffmpeg if needed, then starts a scan (always when asked, or when the

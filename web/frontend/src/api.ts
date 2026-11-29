@@ -68,7 +68,29 @@ export interface GroupsResp extends FilesResp {
   state: '' | 'noclip' | 'empty'
 }
 
-export interface Job { name: string | null; running: boolean; progress: number; message: string; error: string }
+export type ScanStage = 'prepare' | 'listing' | 'analyze' | 'embed' | 'people' | 'scenes' | 'stacks' | 'quality' | 'speech' | 'restart' | 'load'
+
+// message is raw backend text for logs: never show it
+export interface Job {
+  name: string | null; running: boolean; progress: number; message: string; error: string
+  stage?: ScanStage
+  done?: number; total?: number // listing: done = files found so far, total 0
+  source?: string // human name of the folder being listed or analysed
+  faces?: number; unreadable?: number
+  last?: ScanResult // only when not running
+}
+
+export interface ScanResult {
+  at: string
+  status: 'ok' | 'partial' | 'failed' | 'stopped'
+  files: number // new or changed files analysed
+  total: number // files in the archive
+  people: number
+  done?: number; of?: number // stopped/failed: analysed of queued
+  code?: 'no_sources' | 'drive_relogin' | 'drive_offline' | 'folder_missing' | 'other'
+  error?: string
+  failed?: { source: string; label: string; code: string; error: string }[]
+}
 
 export interface CollectionCard {
   id: number; name: string; folder: string; files: number; videos: number; mb: number; zipMB: number; zipFolder?: string

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Progress of the long job of the analysis (scan, people, stacks, quality), and the load mode of the scan.
+// Sidebar status of the photo analysis: always shown, says what it is doing or how the last scan ended,
+// with at most one action. Also the load mode of a running scan.
 import { computed, ref, watch } from 'vue'
 import { Gauge, Leaf } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -10,13 +11,16 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import StatusAction from '@/components/StatusAction.vue'
 import { useJobs } from '@/stores/jobs'
 
 const jobs = useJobs()
-const scanning = computed(() => !!jobs.job?.running && jobs.job.name === 'scan')
+const s = computed(() => jobs.status)
 const mode = ref<'eco' | 'max' | null>(null) // null: the analysis runs on another machine, nothing to switch
+// not for Google Drive: there the download is the limit, max measured only ~1.2x faster than eco
+const slowEco = computed(() => mode.value === 'eco' && (jobs.eta ?? 0) > 60 * 60_000 && !jobs.job?.source?.startsWith('Google Drive'))
 
-watch(scanning, async (on) => {
+watch(() => jobs.scanning, async (on) => {
   if (!on) return
   try { mode.value = (await api.load()).mode } catch { mode.value = null }
 }, { immediate: true })
@@ -24,16 +28,36 @@ watch(scanning, async (on) => {
 async function setLoad(m: 'eco' | 'max') {
   try { mode.value = (await api.setLoad(m)).mode } catch (e) { toast.error((e as Error).message) }
 }
+
+async function copyError() {
+  try {
+    await navigator.clipboard.writeText(s.value.error ?? '')
+    toast.success('Текст ошибки скопирован')
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
 </script>
 
 <template>
-  <div v-if="jobs.job?.running" class="flex flex-col gap-1.5 text-sm" aria-live="polite">
-    <span class="whitespace-nowrap">{{ jobs.label(jobs.job.name) }}… {{ Math.round(jobs.job.progress * 100) }}%</span>
-    <Progress :model-value="Math.round(jobs.job.progress * 100)" class="h-1.5 max-w-md" />
-    <span v-if="jobs.job.message" class="truncate text-xs text-muted-foreground" :title="jobs.job.message">{{ jobs.job.message }}</span>
+  <section class="flex min-w-0 flex-col gap-1.5 text-sm" aria-label="Разбор фото">
+    <p class="font-medium [overflow-wrap:anywhere]" aria-live="polite">{{ s.title }}</p>
+    <template v-if="s.bar !== undefined">
+      <div v-if="s.bar === null" class="relative h-1.5 overflow-hidden rounded-full bg-muted">
+        <div class="busy-bar absolute inset-y-0 w-1/3 rounded-full bg-primary" />
+      </div>
+      <Progress v-else :model-value="Math.round(s.bar * 100)" class="h-1.5" />
+    </template>
+    <p v-if="s.detail" class="text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ s.detail }}</p>
+    <Button v-if="s.error" variant="link" size="xs" class="h-auto w-fit p-0 text-muted-foreground" @click="copyError">
+      Скопировать текст ошибки
+    </Button>
 
-    <div v-if="scanning && mode === 'eco'" class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <Leaf class="size-3.5" />Экономный режим: компьютер не тормозит, но разбор идёт медленнее.
+    <div v-if="jobs.scanning && mode === 'eco'" class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <template v-if="slowEco">
+        В экономном режиме это надолго. На максимальной скорости заметно быстрее.
+      </template>
+      <template v-else><Leaf class="size-3.5" />Экономный режим: компьютер не тормозит, но разбор идёт медленнее.</template>
       <AlertDialog>
         <AlertDialogTrigger as-child>
           <Button size="sm" variant="outline" class="h-7"><Gauge />Быстрее</Button>
@@ -53,9 +77,17 @@ async function setLoad(m: 'eco' | 'max') {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-    <div v-else-if="scanning && mode === 'max'" class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+    <div v-else-if="jobs.scanning && mode === 'max'" class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <Gauge class="size-3.5" />Максимальная скорость: лучше ничего не запускать параллельно.
       <Button size="sm" variant="ghost" class="h-7" @click="setLoad('eco')"><Leaf />Экономнее</Button>
     </div>
-  </div>
+
+    <StatusAction v-if="s.action" :action="s.action" />
+  </section>
 </template>
+
+<style scoped>
+.busy-bar { animation: slide 1.1s var(--ms-ease) infinite; }
+@keyframes slide { from { left: -33%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .busy-bar { animation-duration: 3s; } }
+</style>

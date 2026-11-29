@@ -84,6 +84,15 @@ type Job struct {
 	Progress float64 `json:"progress"`
 	Message  string  `json:"message"`
 	Error    string  `json:"error"`
+
+	// What the UI words the status from (the Go engine only).
+	Stage      string          `json:"stage,omitempty"` // prepare, listing, analyze, embed, people, scenes, stacks, quality, speech, restart, load
+	Done       int             `json:"done,omitempty"`  // listing: files found so far
+	Total      int             `json:"total,omitempty"`
+	Source     string          `json:"source,omitempty"`     // the folder being scanned, as the user named it
+	Faces      int             `json:"faces,omitempty"`      // files with faces in the archive
+	Unreadable int             `json:"unreadable,omitempty"` // files in the archive that did not open
+	Last       json.RawMessage `json:"last,omitempty"`       // the last full scan, when none runs
 }
 
 // StartJob starts cluster | stacks_build | stacks_score; "" = just the status.
