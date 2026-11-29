@@ -6,18 +6,17 @@ set -e
 cd "$(dirname "$0")/.."
 case "$VERSION" in [0-9]*) ;; *) VERSION=0.0.0 ;; esac  # a branch build: no version
 ROOT=$PWD
-. "$ROOT/desktop/gdrive-flags.sh"
+. "$ROOT/desktop/gdrive-keys.sh"
 APP=$ROOT/dist/Mediasorter.app
 CACHE=${CACHE:-$ROOT/dist/cache}
 ORT=1.24.4
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources" "$CACHE"
-[ -s "$CACHE/ort-osx-$ORT.tgz" ] || curl -sSLf -o "$CACHE/ort-osx-$ORT.tgz" \
-    "https://github.com/microsoft/onnxruntime/releases/download/v$ORT/onnxruntime-osx-arm64-$ORT.tgz"
-tar -xzf "$CACHE/ort-osx-$ORT.tgz" -C /tmp "onnxruntime-osx-arm64-$ORT/lib/libonnxruntime.$ORT.dylib"
-cp "/tmp/onnxruntime-osx-arm64-$ORT/lib/libonnxruntime.$ORT.dylib" "$APP/Contents/Frameworks/libonnxruntime.dylib"
+# NuGet: github.com/microsoft/onnxruntime went 404 (2026-11-23)
+[ -s "$CACHE/ort-$ORT.nupkg" ] || curl -sSLf -o "$CACHE/ort-$ORT.nupkg" "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
+unzip -o -j -q "$CACHE/ort-$ORT.nupkg" "runtimes/osx-arm64/native/libonnxruntime.dylib" -d "$APP/Contents/Frameworks"
 
 cd "$ROOT/web"
-CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -trimpath -tags desktop,production -ldflags "-s -w $GDRIVE_LDFLAGS" \
+CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -trimpath -tags desktop,production -ldflags "-s -w" \
     -o "$APP/Contents/MacOS/Mediasorter" ./cmd/mediasorter-desktop
 
 ICONSET=/tmp/Mediasorter.iconset && rm -rf $ICONSET && mkdir $ICONSET

@@ -9,3 +9,4 @@ photos/
 .env
 .venv/
 /dist/
+/web/internal/gdrive/keys_build.go

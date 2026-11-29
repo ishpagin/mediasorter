@@ -1,12 +1,13 @@
 #!/bin/sh
-# Windows build of the desktop app, cross-compiled on Linux (mingw-w64, go-winres, zip, unzip):
+# Windows build of the desktop app, cross-compiled on Linux or macOS (mingw-w64, go-winres, zip, unzip;
+# on a Mac: brew install mingw-w64, go install github.com/tc-hib/go-winres@latest):
 #   desktop/build-windows.sh            -> dist/Mediasorter-windows-x64/ (+ .zip)
 # Needs web/frontend/dist (npm run build) and network for the ONNX Runtime (DirectML) packages.
 set -e
 cd "$(dirname "$0")/.."
 case "$VERSION" in [0-9]*) ;; *) VERSION=0.0.0 ;; esac  # a branch build: no version
 ROOT=$PWD
-. "$ROOT/desktop/gdrive-flags.sh"
+. "$ROOT/desktop/gdrive-keys.sh"
 OUT=$ROOT/dist/Mediasorter-windows-x64
 CACHE=${CACHE:-$ROOT/dist/cache}
 mkdir -p "$OUT" "$CACHE"
@@ -20,7 +21,7 @@ cd "$ROOT/web/cmd/mediasorter-desktop"
 go-winres simply --icon "$ROOT/desktop/icon.png" --manifest gui --product-name Mediasorter --file-description Mediasorter \
     --product-version "$VERSION" --file-version "$VERSION" --arch amd64
 CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc \
-    go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui $GDRIVE_LDFLAGS" -o "$OUT/Mediasorter.exe" .
+    go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o "$OUT/Mediasorter.exe" .
 rm -f rsrc_windows_*.syso
 cd "$ROOT/dist" && rm -f Mediasorter-windows-x64.zip && (cd "$OUT/.." && zip -qr "$ROOT/dist/Mediasorter-windows-x64.zip" "$(basename "$OUT")")
 ls -la "$OUT" "$ROOT/dist/Mediasorter-windows-x64.zip"

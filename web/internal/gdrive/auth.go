@@ -17,8 +17,8 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// ClientID, ClientSecret: the Google Cloud "Desktop app" client, set at build time (-ldflags -X, see
-// desktop/gdrive-flags.sh). For an installed app Google does not treat the secret as one: PKCE guards the sign-in.
+// ClientID, ClientSecret: the Google Cloud "Desktop app" client, set at build time (see
+// desktop/gdrive-keys.sh). For an installed app Google does not treat the secret as one: PKCE guards the sign-in.
 var ClientID, ClientSecret string
 
 // ErrRelogin: the sign-in expired or was revoked (in testing mode Google drops it after 7 days).

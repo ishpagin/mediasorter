@@ -1,8 +1,6 @@
 package setup
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,8 +16,9 @@ import (
 // redistributable wheels from PyPI), ~1.7 GB. Only for Linux with an NVIDIA driver: Windows uses DirectML,
 // macOS CoreML, both shipped with the app.
 var cudaFiles = []struct{ url, sha string }{
-	{"https://github.com/microsoft/onnxruntime/releases/download/v1.24.4/onnxruntime-linux-x64-gpu-1.24.4.tgz",
-		"c5f804ff5d239b436fa59e9f2fb288a39f7eb9552f6a636c8b71e792e91a8808"},
+	// NuGet: github.com/microsoft/onnxruntime went 404 (2026-11-23)
+	{"https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/1.24.4/microsoft.ml.onnxruntime.gpu.linux.1.24.4.nupkg",
+		"06540847b4f83cc5fd92562263122659452cf62783e9a1477b6000b2d947b542"},
 	{"https://files.pythonhosted.org/packages/0d/9b/a997b638fcd068ad6e4d53b8551a7d30fe8b404d6f1804abf1df69838932/nvidia_cuda_runtime_cu12-12.8.90-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
 		"adade8dcbd0edf427b7204d480d6066d33902cab2a4707dcfc48a2d0fd44ab90"},
 	{"https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
@@ -65,8 +64,15 @@ func CUDA(ctx context.Context, dir string, progress Progress) error {
 			return err
 		}
 		var err error
-		if strings.HasSuffix(name, ".tgz") {
-			err = untgzLibs(arch, dir)
+		if strings.HasSuffix(name, ".nupkg") { // a zip: ONNX Runtime and its CUDA providers
+			err = unzip(arch, dir, func(n string) string {
+				b := filepath.Base(n)
+				if strings.HasPrefix(n, "runtimes/linux-x64/native/") && (b == "libonnxruntime.so" ||
+					b == "libonnxruntime_providers_shared.so" || b == "libonnxruntime_providers_cuda.so") {
+					return b
+				}
+				return ""
+			})
 		} else { // a wheel is a zip: nvidia/<lib>/lib/*.so*
 			err = unzip(arch, dir, func(n string) string {
 				if strings.HasPrefix(n, "nvidia/") && strings.Contains(n, "/lib/") && strings.Contains(n, ".so") &&
@@ -101,43 +107,6 @@ func checkSHA(path, want string) error {
 		return fmt.Errorf("%s: файл повреждён (sha256 %s), скачаю заново", filepath.Base(path), got)
 	}
 	return nil
-}
-
-// untgzLibs: ONNX Runtime's lib/libonnxruntime.so.<version> (as libonnxruntime.so) and its CUDA providers.
-func untgzLibs(path, dir string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	tr := tar.NewReader(gz)
-	for {
-		h, err := tr.Next()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if h.Typeflag != tar.TypeReg {
-			continue
-		}
-		b := filepath.Base(h.Name)
-		switch {
-		case strings.HasPrefix(b, "libonnxruntime.so."):
-			b = "libonnxruntime.so"
-		case b == "libonnxruntime_providers_shared.so", b == "libonnxruntime_providers_cuda.so":
-		default:
-			continue
-		}
-		if err := writeFile(tr, filepath.Join(dir, b)); err != nil {
-			return err
-		}
-	}
 }
 
 func writeFile(r io.Reader, dst string) error {

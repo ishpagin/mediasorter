@@ -5,17 +5,16 @@
 set -e
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-. "$ROOT/desktop/gdrive-flags.sh"
+. "$ROOT/desktop/gdrive-keys.sh"
 OUT=$ROOT/dist/Mediasorter-linux-x64
 CACHE=${CACHE:-$ROOT/dist/cache}
 ORT=1.24.4
 mkdir -p "$OUT" "$CACHE"
-[ -s "$CACHE/ort-linux-$ORT.tgz" ] || curl -sSLf -o "$CACHE/ort-linux-$ORT.tgz" \
-    "https://github.com/microsoft/onnxruntime/releases/download/v$ORT/onnxruntime-linux-x64-$ORT.tgz"
-tar -xzf "$CACHE/ort-linux-$ORT.tgz" -C "$OUT" --strip-components=2 "onnxruntime-linux-x64-$ORT/lib/libonnxruntime.so.$ORT"
-mv "$OUT/libonnxruntime.so.$ORT" "$OUT/libonnxruntime.so"
+# NuGet: github.com/microsoft/onnxruntime went 404 (2026-11-23)
+[ -s "$CACHE/ort-$ORT.nupkg" ] || curl -sSLf -o "$CACHE/ort-$ORT.nupkg" "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/$ORT"
+unzip -o -j -q "$CACHE/ort-$ORT.nupkg" "runtimes/linux-x64/native/libonnxruntime.so" -d "$OUT"
 cd "$ROOT/web"
-CGO_ENABLED=1 go build -trimpath -tags desktop,production,webkit2_41 -ldflags "-s -w $GDRIVE_LDFLAGS" -o "$OUT/mediasorter" ./cmd/mediasorter-desktop
+CGO_ENABLED=1 go build -trimpath -tags desktop,production,webkit2_41 -ldflags "-s -w" -o "$OUT/mediasorter" ./cmd/mediasorter-desktop
 cp "$ROOT/desktop/icon.png" "$OUT/mediasorter.png"
 cat > "$OUT/mediasorter.desktop" <<DESK
 [Desktop Entry]
