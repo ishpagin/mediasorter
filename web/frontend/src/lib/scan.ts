@@ -123,3 +123,6 @@ export function plural(x: number, forms: [string, string, string]): string {
   const a = x % 100, b = x % 10
   return forms[a > 10 && a < 20 ? 2 : b === 1 ? 0 : b >= 2 && b <= 4 ? 1 : 2]
 }
+
+// What Google shows an unverified app (it is one: verification costs a yearly audit), and how to get through.
+export const DRIVE_SIGN_IN_HINT = 'Откроется браузер. Google предупредит, что не проверил приложение, это нормально: нажми "Дополнительно", потом "Перейти в Mediasorter". На следующем экране разреши доступ к Google Drive.'

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { api, desktop, type DesktopState, type Job } from '@/api'
-import { describe, num } from '@/lib/scan'
+import { describe, DRIVE_SIGN_IN_HINT, num } from '@/lib/scan'
 import { useActions } from './actions'
 
 const LABELS: Record<string, string> = {
@@ -84,6 +84,7 @@ export const useJobs = defineStore('jobs', () => {
   }
 
   async function driveSignIn() {
+    toast.info('Вход в Google', { description: DRIVE_SIGN_IN_HINT, duration: 20_000 })
     try {
       await desktop.driveConnect()
     } catch (e) {

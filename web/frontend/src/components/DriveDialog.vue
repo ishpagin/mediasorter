@@ -5,6 +5,7 @@ import { ChevronRight, Folder, Loader2, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { desktop, type DriveFolder } from '@/api'
+import { DRIVE_SIGN_IN_HINT } from '@/lib/scan'
 
 const props = defineProps<{ connected: boolean }>()
 const emit = defineEmits<{ add: [source: string, label: string]; connected: []; failed: [] }>()
@@ -72,7 +73,7 @@ const take = () => run(async () => {
       </DialogHeader>
 
       <div v-if="!connected" class="flex flex-col items-start gap-3 text-sm">
-        <p>Сначала войди в Google: откроется браузер. Если Google пишет "приложение не проверено", жми "Дополнительно", потом "Перейти".</p>
+        <p>Сначала войди в Google. {{ DRIVE_SIGN_IN_HINT }}</p>
         <Button :disabled="busy" @click="connect"><Loader2 v-if="busy" class="animate-spin" />Войти в Google</Button>
       </div>
 

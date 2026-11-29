@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,9 @@ import (
 // desktop/gdrive-keys.sh). For an installed app Google does not treat the secret as one: PKCE guards the sign-in.
 var ClientID, ClientSecret string
 
+// driveScope: the whole Drive, since the scan reads folders and stage 3 moves files.
+const driveScope = "https://www.googleapis.com/auth/drive"
+
 // ErrRelogin: the sign-in expired or was revoked (in testing mode Google drops it after 7 days).
 var ErrRelogin = errors.New("вход в Google Drive устарел: подключи его заново")
 
@@ -31,7 +35,7 @@ func config(redirect string) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     ClientID,
 		ClientSecret: ClientSecret,
-		Scopes:       []string{"https://www.googleapis.com/auth/drive"},
+		Scopes:       []string{driveScope},
 		Endpoint: oauth2.Endpoint{
 			AuthURL:  "https://accounts.google.com/o/oauth2/auth",
 			TokenURL: "https://oauth2.googleapis.com/token",
@@ -64,6 +68,14 @@ func Connect(ctx context.Context, tokenPath string, open func(url string)) error
 			fmt.Fprint(w, "<p>Вход отменён. Можно закрыть вкладку.</p>")
 			select {
 			case fails <- fmt.Errorf("вход в Google отменён (%s)", e):
+			default:
+			}
+			return
+		}
+		if !slices.Contains(strings.Fields(q.Get("scope")), driveScope) { // the user unticked Drive on the consent screen
+			fmt.Fprint(w, "<p>Доступ к Google Drive не выдан. Вернись в Mediasorter, войди ещё раз и поставь галочку у Google Drive.</p>")
+			select {
+			case fails <- errors.New("доступ к Google Drive не выдан: войди ещё раз и поставь галочку у Google Drive"):
 			default:
 			}
 			return
