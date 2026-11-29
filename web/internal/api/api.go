@@ -79,6 +79,8 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/copies", s.copies)
 	mux.HandleFunc("GET /api/jobs", s.jobs)
 	mux.HandleFunc("POST /api/jobs", s.jobs)
+	mux.HandleFunc("GET /api/load", s.load)
+	mux.HandleFunc("PUT /api/load", s.load)
 	mux.HandleFunc("POST /api/import", s.importMail)
 	mux.HandleFunc("GET /api/trash", s.trash)
 	mux.HandleFunc("POST /api/trash/restore", s.trashRestore)

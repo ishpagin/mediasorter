@@ -79,7 +79,7 @@ var locRe = regexp.MustCompile(`^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(
 
 // OpenVideo: stream info and metadata (date, GPS, camera, codec, fps), like Python's video_meta.
 func OpenVideo(ctx context.Context, path string) (*Video, error) {
-	out, err := exec.CommandContext(ctx, FFprobe, "-v", "error", "-print_format", "json", "-show_format",
+	out, err := Cmd(ctx, FFprobe, "-v", "error", "-print_format", "json", "-show_format",
 		"-show_streams", "-select_streams", "v:0", path).Output()
 	if err != nil {
 		return nil, fmt.Errorf("ffprobe: %w", exitErr(err))
@@ -248,7 +248,7 @@ func (v *Video) decode(ctx context.Context, seek []string, n int) ([]Frame, erro
 		args = append(args, "-frames:v", strconv.Itoa(n))
 	}
 	args = append(args, "pipe:1")
-	cmd := exec.CommandContext(ctx, FFmpeg, args...)
+	cmd := Cmd(ctx, FFmpeg, args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {

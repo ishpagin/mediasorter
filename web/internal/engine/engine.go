@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ type Config struct {
 	Sources func() []string     // folders to scan (read each time: the user may change them)
 	MapPath func(string) string // a stored path -> a path openable here
 	Scan    scan.Options
+	Load    string // default load mode: "eco" or "max" ("" = max); the user's choice is kept in settings
 
 	ASR       string // MS_ASR_URL: a shared speech service; "" = the model in SpeechDir, once downloaded
 	SpeechDir string // where the speech model is downloaded to (writable)
@@ -42,6 +44,7 @@ type Engine struct {
 	mu      sync.Mutex
 	job     ml.Job
 	cancel  context.CancelFunc
+	restart bool         // SetLoad during a scan: run it again instead of ending the job
 	text    *vision.Clip // the text tower (1 GB): loaded on demand, dropped after a while unused
 	textUse time.Time
 	textMu  sync.Mutex
@@ -178,9 +181,18 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	go func() {
-		defer cancel()
 		msg, err := e.run(ctx, name)
+		cancel()
 		e.mu.Lock()
+		for e.restart { // the load mode changed mid-scan: the same job goes on with the new one
+			e.restart = false
+			ctx, cancel = context.WithCancel(context.Background())
+			e.cancel = cancel
+			e.mu.Unlock()
+			msg, err = e.run(ctx, name)
+			cancel()
+			e.mu.Lock()
+		}
 		defer e.mu.Unlock()
 		e.job.Running, e.job.Progress, e.job.Message = false, 1, msg
 		if err != nil {
@@ -197,9 +209,51 @@ func (e *Engine) StartJob(name string) (ml.Job, error) {
 func (e *Engine) Stop() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.restart = false
 	if e.cancel != nil {
 		e.cancel()
 	}
+}
+
+// Load: "eco" (one file at a time on a quarter of the cores: the computer stays usable) or "max".
+func (e *Engine) Load() string {
+	var v string
+	if e.cfg.DB.QueryRow("SELECT value FROM settings WHERE key = 'load'").Scan(&v) == nil && (v == "eco" || v == "max") {
+		return v
+	}
+	if e.cfg.Load == "eco" {
+		return "eco"
+	}
+	return "max"
+}
+
+// SetLoad keeps the mode; a running scan starts over with it (finished files are not redone).
+func (e *Engine) SetLoad(mode string) error {
+	if mode != "eco" && mode != "max" {
+		return fmt.Errorf("unknown load mode %q", mode)
+	}
+	if _, err := e.cfg.DB.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('load', ?)", mode); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.job.Running && e.job.Name != nil && *e.job.Name == "scan" && e.cancel != nil {
+		e.restart = true
+		e.job.Message = "меняю режим нагрузки…"
+		e.cancel()
+	}
+	return nil
+}
+
+// scanOptions: the scan options for the current load mode; also sets the threads of the models and ffmpeg.
+func (e *Engine) scanOptions() scan.Options {
+	opt, n := e.cfg.Scan, 0
+	if e.Load() == "eco" {
+		opt.Workers, n = 1, max(1, runtime.NumCPU()/4)
+	}
+	vision.SetThreads(n)
+	media.SetThreads(n)
+	return opt
 }
 
 // Running: a job is going on.
@@ -246,7 +300,7 @@ func (e *Engine) run(ctx context.Context, name string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_, err = scan.Score(ctx, e.cfg.DB, t, e.cfg.MapPath, e.cfg.Scan.Workers*2, e.progress(0, 1))
+		_, err = scan.Score(ctx, e.cfg.DB, t, e.cfg.MapPath, e.scanOptions().Workers*2, e.progress(0, 1))
 		return "Качество оценено", err
 	case "speech":
 		return e.speech(ctx, e.progress(0, 1))
@@ -277,15 +331,16 @@ func (e *Engine) Nightly(ctx context.Context) (string, error) {
 	if len(srcs) == 0 {
 		return "", fmt.Errorf("не выбрана папка с фото")
 	}
-	m, err := scan.LoadModels(e.cfg.Models, e.cfg.Scan)
+	opt := e.scanOptions()
+	m, err := scan.LoadModels(e.cfg.Models, opt)
 	if err != nil {
 		return "", err
 	}
-	log.Printf("scan: models on %s, %d files at once", vision.Provider, e.cfg.Scan.Workers)
+	log.Printf("scan: models on %s, %d files at once, load %s", vision.Provider, opt.Workers, e.Load())
 	total, scanned := 0, 0
 	for i, src := range srcs {
 		lo := 0.7 * float64(i) / float64(len(srcs))
-		n, err := scan.Scan(ctx, e.cfg.DB, m, src, e.cfg.Scan, e.progress(lo, lo+0.7/float64(len(srcs))))
+		n, err := scan.Scan(ctx, e.cfg.DB, m, src, opt, e.progress(lo, lo+0.7/float64(len(srcs))))
 		if ctx.Err() != nil {
 			m.Close()
 			return "", ctx.Err()
@@ -323,7 +378,7 @@ func (e *Engine) Nightly(ctx context.Context) (string, error) {
 		{0.9, "качество в стопках", func() error {
 			t, err := e.textModel()
 			if err == nil {
-				_, err = scan.Score(ctx, e.cfg.DB, t, e.cfg.MapPath, e.cfg.Scan.Workers*2, nil)
+				_, err = scan.Score(ctx, e.cfg.DB, t, e.cfg.MapPath, opt.Workers*2, nil)
 			}
 			return err
 		}},

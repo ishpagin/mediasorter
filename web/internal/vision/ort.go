@@ -7,9 +7,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	ort "github.com/yalue/onnxruntime_go"
 )
+
+// threads: CPU threads of each new session (0 = ONNX Runtime's default, all cores).
+var threads atomic.Int32
+
+// SetThreads: CPU threads for the sessions opened from now on.
+func SetThreads(n int) { threads.Store(int32(n)) }
 
 var (
 	initOnce sync.Once
@@ -85,6 +92,14 @@ func (s *Session) open(p string) error {
 		return err
 	}
 	defer opts.Destroy()
+	if n := int(threads.Load()); n > 0 {
+		if err := opts.SetIntraOpNumThreads(n); err != nil {
+			return err
+		}
+		if err := opts.SetInterOpNumThreads(1); err != nil {
+			return err
+		}
+	}
 	if p == "directml" { // DirectML can't do memory patterns or parallel execution
 		if err := opts.SetMemPattern(false); err != nil {
 			return err

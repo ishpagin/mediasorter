@@ -188,6 +188,8 @@ export const api = {
   collectionDelete: (id: number) => post<ActionResp>(`/api/collections/${id}`, {}, 'DELETE'),
   job: () => get<Job>('/api/jobs'),
   startJob: (name: string) => post<Job>('/api/jobs', { name }),
+  load: () => get<{ mode: 'eco' | 'max' }>('/api/load'),
+  setLoad: (mode: 'eco' | 'max') => post<{ mode: 'eco' | 'max' }>('/api/load', { mode }, 'PUT'),
   speech: (id: number) => get<Speech>(`/api/speech?id=${id}`),
   voicePerson: (id: number, body: { person?: number; create?: boolean; clear?: boolean }) => post<ActionResp>(`/api/voices/${id}/person`, body),
   voiceGroups: () => get<VoiceGroup[]>('/api/voices/groups'),

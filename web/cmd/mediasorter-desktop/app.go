@@ -114,6 +114,7 @@ func newApp(dir string) (*App, error) {
 		Sources:   func() []string { return engine.Sources(d, nil) },
 		MapPath:   func(p string) string { return p },
 		Scan:      opt,
+		Load:      "eco", // a friend's computer must stay usable during the scan; "max" is offered in the UI
 		ASR:       os.Getenv("MS_ASR_URL"),
 		SpeechDir: filepath.Join(a.modelsDir(), "gigaam"),
 	})

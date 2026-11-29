@@ -26,6 +26,7 @@ import (
 )
 
 func main() {
+	lowerPriority()
 	dir, err := dataDir()
 	if err != nil {
 		log.Fatal(err)

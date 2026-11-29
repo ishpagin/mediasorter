@@ -14,7 +14,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -66,7 +65,7 @@ var errService = errors.New("сервис распознавания речи н
 // shortcut: the whole track in memory (~230 MB per hour), stream it if hours-long videos show up.
 func Audio(ctx context.Context, path string) ([]float32, error) {
 	var out, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, media.FFmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
+	cmd := media.Cmd(ctx, media.FFmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-vn",
 		"-ac", "1", "-ar", fmt.Sprint(vision.SpeechRate), "-f", "f32le", "-")
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil {

@@ -275,3 +275,30 @@ func (s *Server) jobs(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, r, j)
 }
+
+// loader: the analysis in this process (engine); a remote one has no load mode.
+type loader interface {
+	Load() string
+	SetLoad(mode string) error
+}
+
+// GET /api/load: {mode: eco|max}, 404 when the analysis runs elsewhere; PUT {mode}: switch it.
+func (s *Server) load(w http.ResponseWriter, r *http.Request) {
+	l, ok := s.ML.(loader)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method == http.MethodPut {
+		var req struct{ Mode string }
+		if err := readJSON(r, &req); err != nil {
+			http.Error(w, "какой режим?", http.StatusBadRequest)
+			return
+		}
+		if err := l.SetLoad(req.Mode); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	writeJSON(w, r, map[string]string{"mode": l.Load()})
+}
