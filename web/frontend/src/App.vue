@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import {
-  Bookmark, Copy, FolderSync, House, Image, Images, Layers, Link, Menu, Moon, Plug, Plus, RefreshCw, Search, Sun, Trash2, Undo2, UserMinus,
+  Bookmark, Copy, FolderSync, House, Image, Images, Layers, Link, Menu, Moon, Plug, Plus, Search, Sun, Trash2, Undo2, UserMinus,
   UserPlus, Users, Video,
 } from '@lucide/vue'
 import { useRoute } from 'vue-router'
@@ -181,12 +181,9 @@ onMounted(() => {
           </div>
           <JobBar />
           <Button variant="ghost" size="sm" class="justify-start" :disabled="!!jobs.job?.running"
-                  title="Найти новые и изменённые файлы, разобрать их, обновить людей, сюжеты и стопки" @click="jobs.start('scan')">
+                  :title="`Найти новые и изменённые фото и разобрать их. Это и так делается само ${isDesktop ? 'при запуске программы' : 'каждую ночь'}`"
+                  @click="jobs.start('scan')">
             <FolderSync />Обновить архив
-          </Button>
-          <Button variant="ghost" size="sm" class="justify-start" :disabled="!!jobs.job?.running"
-                  title="Имена, объединения и ручные исправления сохраняются" @click="jobs.start('cluster')">
-            <RefreshCw />Пересчитать кластеры
           </Button>
           <Button v-if="isDesktop" as-child variant="ghost" size="sm" class="justify-start">
             <RouterLink to="/connect"><Plug />Папки и подключение</RouterLink>

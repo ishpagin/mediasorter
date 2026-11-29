@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ishpagin/mediasorter/web/internal/db"
+	"github.com/ishpagin/mediasorter/web/internal/ml"
 	"github.com/ishpagin/mediasorter/web/internal/scan"
 )
 
@@ -32,5 +33,13 @@ func TestLoad(t *testing.T) {
 	}
 	if (&Engine{cfg: Config{DB: d}}).Load() != "max" { // the saved choice wins over the default
 		t.Fatal("saved mode lost")
+	}
+}
+
+func TestRescanRestartsRunningScan(t *testing.T) {
+	name, cancelled := "scan", false
+	e := &Engine{job: ml.Job{Name: &name, Running: true}, cancel: func() { cancelled = true }}
+	if err := e.Rescan(); err != nil || !e.restart || !cancelled {
+		t.Fatalf("running scan not restarted: err %v, restart %v, cancelled %v", err, e.restart, cancelled)
 	}
 }

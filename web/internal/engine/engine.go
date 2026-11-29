@@ -215,6 +215,21 @@ func (e *Engine) Stop() {
 	}
 }
 
+// Rescan starts a scan, or makes the running one start over (the folders changed; finished files are not redone).
+func (e *Engine) Rescan() error {
+	e.mu.Lock()
+	if e.job.Running && e.job.Name != nil && *e.job.Name == "scan" && e.cancel != nil {
+		e.restart = true
+		e.job.Message = "папки изменились, начинаю заново…"
+		e.cancel()
+		e.mu.Unlock()
+		return nil
+	}
+	e.mu.Unlock()
+	_, err := e.StartJob("scan")
+	return err
+}
+
 // Load: "eco" (one file at a time on a quarter of the cores: the computer stays usable) or "max".
 func (e *Engine) Load() string {
 	var v string

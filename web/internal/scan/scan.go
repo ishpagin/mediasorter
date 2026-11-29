@@ -94,6 +94,13 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 
 	var list []todo
 	seen := map[string]bool{}
+	found := 0
+	listed := func() { // a big folder (or Google Drive) takes a while to list: say it is going
+		if found++; found%200 == 0 {
+			logf(progress, 0, 0, "Получаю список файлов: %d", found)
+		}
+	}
+	logf(progress, 0, 0, "Получаю список файлов…")
 	add := func(p, kind string, sz, mt int64) {
 		seen[p] = true
 		if k, ok := known[p]; !ok || k != [2]int64{sz, mt} {
@@ -106,7 +113,11 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 		prefix, fetch = strings.TrimSuffix(src, "/")+"/", opt.Remote.Fetch
 		files, err := opt.Remote.List(ctx, src, func(name string) bool {
 			k := media.Kind(name)
-			return k != "" && !(opt.NoVideo && k == "video")
+			ok := k != "" && !(opt.NoVideo && k == "video")
+			if ok {
+				listed()
+			}
+			return ok
 		})
 		if err != nil {
 			return 0, fmt.Errorf("%s: %w", src, err)
@@ -137,6 +148,7 @@ func Scan(ctx context.Context, db *sql.DB, models *Models, src string, opt Optio
 			return nil
 		}
 		add(p, kind, info.Size(), info.ModTime().Unix())
+		listed()
 		return ctx.Err()
 	}); err != nil {
 		return 0, err

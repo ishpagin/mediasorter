@@ -365,7 +365,7 @@ func (a *App) prepare(scanNow bool) {
 		}
 		a.setupMu.Unlock()
 		if err == nil && len(engine.Sources(a.d, nil)) > 0 && (scanNow || a.eng.Stale()) {
-			if _, err := a.eng.StartJob("scan"); err != nil {
+			if err := a.eng.Rescan(); err != nil {
 				log.Printf("scan: %v", err)
 			}
 		}

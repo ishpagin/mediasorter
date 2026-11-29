@@ -77,7 +77,7 @@ async function save() {
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>Кто на фото</DialogTitle>
-        <DialogDescription>Исправления запоминаются: пересчёт кластеров их не тронет.</DialogDescription>
+        <DialogDescription>Исправления запоминаются: при обновлении архива они не потеряются.</DialogDescription>
       </DialogHeader>
       <p v-if="loading" class="text-sm text-muted-foreground">Загружаю лица…</p>
       <p v-else-if="!units.length" class="text-sm text-muted-foreground">На выбранных файлах не найдено ни одного лица.</p>
