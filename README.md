@@ -22,7 +22,7 @@ don't go to us or anyone else.
 ![Local AI](https://img.shields.io/badge/AI-on%20your%20computer-success)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey)
 
-[Website](https://mediasorter.shpagin.dev) · [Features](#-features) · [Desktop app](#desktop-app) · [Server](#server-on-a-nas-or-home-computer-docker) · [NAS](#photos-on-a-nas-network-storage) · [How to use](#how-to-use) · [FAQ](#faq)
+[Website](https://mediasorter.shpagin.dev) · [Features](#-features) · [Get started](#get-started) · [Desktop app](#desktop-app) · [How to use](#how-to-use) · [FAQ](#faq) · [Optional: NAS server](#optional-run-it-on-a-nas)
 
 </div>
 
@@ -41,14 +41,13 @@ don't go to us or anyone else.
 | ☁️ **Google Drive** | Add folders from your Drive next to your regular ones. The app downloads the photos to your computer, scans them and deletes them, and keeps the originals you open in a cache. Drive access is read-only: the app can't move or delete files there. |
 | 🖱️ **Desktop app for Windows, macOS, Linux** | Download it, pick your folders (your own or on a NAS), done: no Python, Docker or setup. Finds your GPU on its own: on Windows any GPU, on a Mac the built-in one, on Linux NVIDIA. Or put the server on a NAS and connect to it with the app from any computer at home. |
 
-## 🧠 Under the hood
+## Get started
 
-Faces: [InsightFace](https://github.com/deepinsight/insightface) (SCRFD and ArcFace), grouped with Chinese Whispers.
-Scenes and search: [SigLIP 2](https://huggingface.co/immich-app/ViT-B-16-SigLIP2__webli). Speech in video, if you turn it on:
-[GigaAM v3](https://github.com/salute-developers/GigaAM) (ONNX from [onnx-asr](https://github.com/istupakov/onnx-asr)). All of it is one Go program:
-[ONNX Runtime](https://onnxruntime.ai/) (DirectML, CoreML, CUDA or CPU), ffmpeg for video, SQLite.
-The UI is Vue 3 and [shadcn-vue](https://www.shadcn-vue.com/), the app window is [Wails](https://wails.io/).
-Details in [docs/DETAILS.md](docs/DETAILS.md).
+1. **Download** the file for your system from [Releases](https://github.com/ishpagin/mediasorter/releases/latest) or from the [website](https://mediasorter.shpagin.dev).
+2. **Add folders** with photos, or Google Drive.
+3. **Click "Начать" (Start).**
+
+This is all most people need. Everything below is optional.
 
 ## Desktop app
 
@@ -81,6 +80,9 @@ Where things live is [below](#where-things-live).
 
 ### System requirements
 
+<details>
+<summary>Show the table and scan times</summary>
+
 | | Windows | macOS | Linux |
 |---|---|---|---|
 | System | 10 (1903 or newer) or 11, 64-bit | 11 Big Sur or newer | x64, glibc 2.34 and WebKitGTK 4.1: Ubuntu 22.04, Debian 12, Fedora 36 or newer |
@@ -105,7 +107,40 @@ So a Mac like this sorts 20,000 files in 2-2.5 hours. 1,000 files take 45-65 min
 an estimate for a regular 4-core laptop: 20-30 minutes per 1,000 files, so one night for 20,000.
 Video takes longer than photos, so an archive with lots of video takes more.
 
-## Server on a NAS or home computer (Docker)
+</details>
+
+## How to use
+
+- **Люди (People):** everyone the app found. Name the people you know right on their card. If one person got split in two, merge them.
+- **Поиск (Search):** by description in English or Russian: "sunset at sea", "passport", "cat on the sofa".
+- **Стопки похожих (Similar stacks)** and **Копии (Copies):** one button keeps the best shot of a series or one copy of the duplicates.
+- **Подборки (Collections):** gather photos for someone. The switch on the left: "Перемещать" (Move: the file leaves the archive) or
+  "Копировать" (Copy: the original stays). A finished collection can be packed into a ZIP.
+- **Deleting:** the **Delete** key or 🗑, no questions asked. **Ctrl+Z** brings it back, press it several times to
+  undo several steps.
+- **Обновить архив** (on the left): find new and changed files right now. In the app, "Папки и подключение" (Folders and connection) is there too.
+
+## FAQ
+
+- **App: change folders or connect to a server.** "Папки и подключение" on the left, or the "Mediasorter" menu,
+  "Подключение" (Connection) (Ctrl+K).
+- **Server: stop it.** `docker compose down` in the Mediasorter folder, or Stop in Docker Desktop. To start it again:
+  `start.bat`, `start.command` or `./start.sh`.
+- **Server: update it.** Download the new ZIP, move `.env`, `data/` and `collections/` into it and run it again.
+- **Server: what is it doing right now.** `docker compose logs -f`.
+- **Port 8501 is taken** (server): change `PORT=` in `.env`.
+- **Wrong folder** (server): `change-folder.bat`, `change-folder.command` or `./start.sh --change`. To start
+  from scratch, delete the `data/` folder first.
+
+## Optional: run it on a NAS
+
+Only if your photos live on a NAS and you want them sorted around the clock without a laptop on. The desktop app
+already reads NAS folders.
+
+### Server on a NAS or home computer (Docker)
+
+<details>
+<summary>Show the setup steps</summary>
 
 Good if your archive sits on a NAS and you want it sorted around the clock without keeping a laptop on. The server
 runs in Docker, and you open it in a browser or from the app, via "Сервер в сети" (Server on the network).
@@ -134,7 +169,12 @@ address on your home network and restart. Then in the app pick "Сервер в 
 or just open that address in a browser. There is no password, so **never open this port to the internet** with port
 forwarding on your router. From outside, connect only through a VPN.
 
-## Photos on a NAS (network storage)
+</details>
+
+### Photos on a NAS (network storage)
+
+<details>
+<summary>Show how to connect the NAS to the server</summary>
 
 For the Docker server:
 
@@ -153,18 +193,12 @@ For the Docker server:
   The password is stored only in `.env` on your computer, and it must not contain commas.
   After editing `.env`, run `start.bat`, `start.command` or `./start.sh` again.
 
-## How to use
-
-- **Люди (People):** everyone the app found. Name the people you know right on their card. If one person got split in two, merge them.
-- **Поиск (Search):** by description in English or Russian: "sunset at sea", "passport", "cat on the sofa".
-- **Стопки похожих (Similar stacks)** and **Копии (Copies):** one button keeps the best shot of a series or one copy of the duplicates.
-- **Подборки (Collections):** gather photos for someone. The switch on the left: "Перемещать" (Move: the file leaves the archive) or
-  "Копировать" (Copy: the original stays). A finished collection can be packed into a ZIP.
-- **Deleting:** the **Delete** key or 🗑, no questions asked. **Ctrl+Z** brings it back, press it several times to
-  undo several steps.
-- **Обновить архив** (on the left): find new and changed files right now. In the app, "Папки и подключение" (Folders and connection) is there too.
+</details>
 
 ## Where things live
+
+<details>
+<summary>Show the database, deleted files and collections folders</summary>
 
 | | Desktop app | Server (Docker) |
 |---|---|---|
@@ -175,19 +209,12 @@ For the Docker server:
 **Don't delete** the database if you want to keep names and collections. To really free up space after a cleanup,
 delete the `_photosorter_deleted` folders yourself.
 
-## FAQ
-
-- **App: change folders or connect to a server.** "Папки и подключение" on the left, or the "Mediasorter" menu,
-  "Подключение" (Connection) (Ctrl+K).
-- **Server: stop it.** `docker compose down` in the Mediasorter folder, or Stop in Docker Desktop. To start it again:
-  `start.bat`, `start.command` or `./start.sh`.
-- **Server: update it.** Download the new ZIP, move `.env`, `data/` and `collections/` into it and run it again.
-- **Server: what is it doing right now.** `docker compose logs -f`.
-- **Port 8501 is taken** (server): change `PORT=` in `.env`.
-- **Wrong folder** (server): `change-folder.bat`, `change-folder.command` or `./start.sh --change`. To start
-  from scratch, delete the `data/` folder first.
+</details>
 
 ## For developers
+
+<details>
+<summary>Show the code, build and model notes</summary>
 
 How it all works (scanning, grouping, database, commands, build): [docs/DETAILS.md](docs/DETAILS.md).
 The code is in [web/](web/) (Go and Vue), the desktop build in [desktop/](desktop/), releases for three systems in
@@ -195,6 +222,22 @@ The code is in [web/](web/) (Go and Vue), the desktop build in [desktop/](deskto
 
 Models: InsightFace buffalo_l for faces (weights for non-commercial use only) and SigLIP2 for scenes
 and search. Shot locations come from the [GeoNames](https://www.geonames.org/) city table (CC BY 4.0).
+
+</details>
+
+## 🧠 Under the hood
+
+<details>
+<summary>Show the models and the stack</summary>
+
+Faces: [InsightFace](https://github.com/deepinsight/insightface) (SCRFD and ArcFace), grouped with Chinese Whispers.
+Scenes and search: [SigLIP 2](https://huggingface.co/immich-app/ViT-B-16-SigLIP2__webli). Speech in video, if you turn it on:
+[GigaAM v3](https://github.com/salute-developers/GigaAM) (ONNX from [onnx-asr](https://github.com/istupakov/onnx-asr)). All of it is one Go program:
+[ONNX Runtime](https://onnxruntime.ai/) (DirectML, CoreML, CUDA or CPU), ffmpeg for video, SQLite.
+The UI is Vue 3 and [shadcn-vue](https://www.shadcn-vue.com/), the app window is [Wails](https://wails.io/).
+Details in [docs/DETAILS.md](docs/DETAILS.md).
+
+</details>
 
 ## License
 
