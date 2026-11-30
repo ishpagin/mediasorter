@@ -3,6 +3,7 @@
 import { ref, watch } from 'vue'
 import { ChevronRight, Folder, Loader2, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import KadrikHint from '@/components/KadrikHint.vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { desktop, type DriveFolder } from '@/api'
 import { DRIVE_SIGN_IN_HINT } from '@/lib/scan'
@@ -74,7 +75,7 @@ const take = () => run(async () => {
       </DialogHeader>
 
       <div v-if="!connected" class="flex flex-col items-start gap-3 text-sm">
-        <p>Сначала войди в Google. {{ DRIVE_SIGN_IN_HINT }}</p>
+        <KadrikHint pose="peek">Сначала войди в Google. {{ DRIVE_SIGN_IN_HINT }}</KadrikHint>
         <Button :disabled="busy" @click="connect"><Loader2 v-if="busy" class="animate-spin" />Войти в Google</Button>
       </div>
 

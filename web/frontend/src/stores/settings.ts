@@ -7,5 +7,6 @@ export const useSettings = defineStore('settings', () => {
   const hideMoved = useStorage('ms-hide-moved', true) // files moved into collections are not in the lists
   const collection = useStorage<number | null>('ms-collection', null) // where "to collection" puts files
   const copyMode = useStorage('ms-copy-mode', false) // collections: copy instead of move
-  return { showVideo, hideMoved, collection, copyMode }
+  const kadrik = useStorage('ms-kadrik', true) // the mascot next to hints and empty states
+  return { showVideo, hideMoved, collection, copyMode, kadrik }
 })

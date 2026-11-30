@@ -204,6 +204,9 @@ onMounted(() => {
             <Switch v-model="settings.showVideo" />Показывать и видео
           </label>
           <label class="flex cursor-pointer items-center gap-2.5">
+            <Switch v-model="settings.kadrik" />Показывать Кадрика
+          </label>
+          <label class="flex cursor-pointer items-center gap-2.5">
             <Switch v-model="settings.hideMoved" />Скрывать перемещённое в подборки
           </label>
           <div class="flex items-center justify-between text-xs text-muted-foreground">

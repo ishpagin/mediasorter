@@ -53,6 +53,7 @@ const empty = computed(() => {
   const j = jobs.job, s = jobs.status
   if (q('q') || hidden.value) return null
   if (jobs.scanning) return {
+    kadrik: 'cart' as const,
     title: 'Люди появятся по ходу разбора',
     detail: j?.stage === 'analyze' && j.total ? `Разобрано ${num(j.done)} из ${num(j.total)}, лица нашлись на ${num(j.faces)} фото.` : s.title,
   }
@@ -62,6 +63,7 @@ const empty = computed(() => {
   if (!r) return { title: s.title, detail: s.detail, action: s.action }
   if (r.status !== 'ok') return { title: 'Разбор не закончился', detail: s.detail || s.title, action: s.action }
   return {
+    kadrik: 'search' as const,
     title: 'На фото не нашлось лиц',
     detail: `Разобрано ${num(r.total)} ${plural(r.total, ['файл', 'файла', 'файлов'])}. Если лица там точно есть, проверь, те ли папки выбраны`,
     action: jobs.desk ? { kind: 'connect' as const, label: 'Изменить папки' } : undefined,
@@ -130,7 +132,7 @@ function onlyThem() {
     </div>
     <div class="flex-1 overflow-y-auto px-3 md:px-6 py-4">
       <template v-if="!loading && !people.length">
-        <EmptyState v-if="empty" :icon="Users" :title="empty.title" :detail="empty.detail" :action="empty.action" />
+        <EmptyState v-if="empty" :icon="Users" :title="empty.title" :detail="empty.detail" :action="empty.action" :kadrik="empty.kadrik" />
         <p v-else class="py-16 text-center text-muted-foreground">Никого не нашлось.</p>
       </template>
       <div class="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3">

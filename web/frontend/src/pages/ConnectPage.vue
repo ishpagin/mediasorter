@@ -5,6 +5,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Cloud, FolderPlus, Laptop, Loader2, Server, Trash2, TriangleAlert } from '@lucide/vue'
 import DriveDialog from '@/components/DriveDialog.vue'
+import KadrikHint from '@/components/KadrikHint.vue'
+import { useSettings } from '@/stores/settings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
@@ -14,6 +16,7 @@ import { useJobs } from '@/stores/jobs'
 
 const route = useRoute()
 const jobs = useJobs()
+const settings = useSettings()
 const router = useRouter()
 const st = ref<DesktopState | null>(null)
 const notDesktop = ref(false)
@@ -107,6 +110,10 @@ async function connect() {
 
 const setup = computed(() => st.value?.setup)
 const pct = computed(() => Math.round((setup.value?.progress ?? 0) * 100))
+// Kadrik hints only before the first setup; they go away by themselves as the state moves on
+const pickHint = computed(() => !st.value?.mode && !sources.value.length)
+const startHint = computed(() => !st.value?.mode && !!sources.value.length && !busy.value && !setup.value?.running)
+const pickRing = computed(() => (pickHint.value && settings.kadrik ? 'ring-2 ring-[#c2702e]/40 dark:ring-[#c2702e]/60' : ''))
 </script>
 
 <template>
@@ -141,16 +148,19 @@ const pct = computed(() => Math.round((setup.value?.progress ?? 0) * 100))
         </div>
 
         <section v-if="mode === 'local'" class="mt-5 flex flex-col gap-3 rounded-xl border bg-card p-5">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-medium">Папки с фото и видео</h2>
             <div class="flex gap-2">
-              <Button v-if="st.gdrive?.enabled" size="sm" variant="outline" :disabled="busy || setup?.running" @click="driveOpen = true"><Cloud />Google Drive</Button>
-              <Button size="sm" variant="outline" :disabled="busy || setup?.running" @click="addFolder"><FolderPlus />Добавить папку</Button>
+              <Button v-if="st.gdrive?.enabled" size="sm" variant="outline" :class="pickRing" :disabled="busy || setup?.running" @click="driveOpen = true"><Cloud />Google Drive</Button>
+              <Button size="sm" variant="outline" :class="pickRing" :disabled="busy || setup?.running" @click="addFolder"><FolderPlus />Добавить папку</Button>
             </div>
           </div>
           <DriveDialog v-model:open="driveOpen" :connected="!!st.gdrive?.connected" @add="addDrive"
                        @connected="st.gdrive && (st.gdrive.connected = true)" @failed="load" />
-          <p v-if="!sources.length" class="text-sm text-muted-foreground">
+          <KadrikHint v-if="pickHint" pose="wave" side="right">
+            Покажи, где лежат фото: нажми "Добавить папку"{{ st.gdrive?.enabled ? ' или "Google Drive"' : '' }}. Подпапки я найду сам.
+          </KadrikHint>
+          <p v-else-if="!sources.length" class="text-sm text-muted-foreground">
             Выбери одну или несколько папок — подпапки войдут сами. Сетевую папку NAS тоже можно.
           </p>
           <ul class="flex flex-col gap-1">
@@ -179,6 +189,7 @@ const pct = computed(() => Math.round((setup.value?.progress ?? 0) * 100))
           </div>
           <p v-if="setup?.error" class="flex items-start gap-2 text-sm text-destructive"><TriangleAlert class="mt-0.5 size-4 shrink-0" />{{ setup.error }}</p>
           <div class="flex items-center justify-end gap-2">
+            <KadrikHint v-if="startHint" pose="carry" class="mr-auto min-w-0">Папки на месте. Жми "Начать", дальше я сам.</KadrikHint>
             <Button v-if="st.mode === 'local' && st.sources.length && !busy" variant="ghost" @click="router.replace('/people')">Отмена</Button>
             <Button :disabled="!sources.length || busy || setup?.running" @click="startLocal">
               {{ st.mode === 'local' ? 'Сохранить и обновить' : 'Начать' }}
