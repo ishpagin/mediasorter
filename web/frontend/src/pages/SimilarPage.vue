@@ -49,7 +49,7 @@ async function different(p: SimilarPair) {
     <header class="flex flex-wrap items-center gap-6 px-3 md:px-6 pb-3 pt-4">
       <div class="mr-auto">
         <h1 class="text-xl font-semibold tracking-tight">Похожие люди</h1>
-        <p class="text-[13px] text-muted-foreground">Часто это один человек, разбитый на два. Бывают и родственники — для них «Это разные люди».</p>
+        <p class="text-[13px] text-muted-foreground">Часто это один человек, разбитый на два. Бывают и родственники, для них есть "Это разные люди".</p>
       </div>
       <nav class="flex rounded-lg border p-0.5 text-sm">
         <button v-for="t in [{ v: 'faces', l: 'Лица' }, { v: 'voices', l: 'Голоса' }]" :key="t.v"

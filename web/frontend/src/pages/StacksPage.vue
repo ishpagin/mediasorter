@@ -30,7 +30,7 @@ const busy = computed(() => !!jobs.job?.running)
       <div class="flex flex-wrap items-center gap-3">
         <div class="mr-auto">
           <h1 class="text-xl font-semibold tracking-tight">Стопки похожих</h1>
-          <p class="text-[13px] text-muted-foreground">Серии и повторы одного момента, в том числе с разных телефонов. Лучший кадр — первым.</p>
+          <p class="text-[13px] text-muted-foreground">Серии и повторы одного момента, в том числе с разных телефонов. Лучший кадр идёт первым.</p>
         </div>
         <Select :model-value="sort" @update:model-value="(v) => set('sort', String(v), 'new')">
           <SelectTrigger size="sm" class="w-44" aria-label="Порядок"><SelectValue /></SelectTrigger>
@@ -48,10 +48,10 @@ const busy = computed(() => !!jobs.job?.running)
         <Button size="sm" :variant="data?.state === 'empty' ? 'default' : 'outline'" :disabled="busy" @click="jobs.start('stacks_build')">
           <RefreshCw />{{ data?.state === 'empty' ? 'Собрать стопки' : 'Собрать стопки заново' }}
         </Button>
-        <Button v-if="data?.todo" size="sm" :disabled="busy" title="Читает оригиналы (только чтение): резкость кадра и лиц, экспозиция, «красота»"
+        <Button v-if="data?.todo" size="sm" :disabled="busy" title='Читает оригиналы (только чтение): резкость кадра и лиц, экспозиция, "красота"'
                 @click="jobs.start('stacks_score')"><Star />Оценить качество ({{ data.todo.toLocaleString('ru') }} фото)</Button>
         <Button v-if="data?.groups" size="sm" variant="destructive" @click="keep.plan('best', [])"><CheckCheck />Оставить только лучшие во всех стопках</Button>
-        <RouterLink to="/copies" class="ml-auto flex items-center gap-1.5 text-muted-foreground hover:text-foreground"><Copy class="size-4" />Копии одного кадра — в разделе «Копии»</RouterLink>
+        <RouterLink to="/copies" class="ml-auto flex items-center gap-1.5 text-muted-foreground hover:text-foreground"><Copy class="size-4" />Копии одного кадра лежат в разделе "Копии"</RouterLink>
       </div>
       <p v-if="jobs.scanning" class="text-[13px] text-muted-foreground">Стопки соберу в конце разбора</p>
       <p v-else-if="busy" class="text-[13px] text-muted-foreground">{{ jobs.status.title }}</p>

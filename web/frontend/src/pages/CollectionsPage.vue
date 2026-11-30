@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Collections: gather files to send someone → zip → send → "sent — delete". Contents of the chosen one below.
+// Collections: gather files to send someone → zip → send → "sent, delete". Contents of the chosen one below.
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { CheckCheck, Eye, FileArchive, FolderOpen, Trash2, Undo2 } from '@lucide/vue'
@@ -74,7 +74,7 @@ async function finish() {
       <div>
         <h1 class="text-xl font-semibold tracking-tight">Подборки</h1>
         <p class="text-[13px] text-muted-foreground">
-          Собери файлы для отправки (кнопка «В …» в любом списке или в просмотре), упакуй в ZIP, отправь — и удали.
+          Собери файлы для отправки (кнопка "В …" в любом списке или в просмотре), упакуй в ZIP, отправь и удали.
         </p>
       </div>
       <form class="flex max-w-3xl items-center gap-2 text-sm" @submit.prevent="saveRoot">
@@ -83,7 +83,7 @@ async function finish() {
         <Button v-if="data" type="button" size="sm" variant="outline" @click="copyPath(data.rootShown)"><FolderOpen />Путь</Button>
       </form>
       <p v-if="data && !data.collections.length" class="py-6 text-muted-foreground">
-        Подборок пока нет. Создай её в боковой панели или просто нажми «В …» у выделенных файлов.
+        Подборок пока нет. Создай её в боковой панели или просто нажми "В …" у выделенных файлов.
       </p>
       <div v-else class="flex max-h-[38vh] flex-col gap-2 overflow-y-auto pr-1">
         <div v-for="c in data?.collections ?? []" :key="c.id"
@@ -98,14 +98,14 @@ async function finish() {
           </div>
           <Button size="sm" variant="ghost" :disabled="open?.id === c.id" @click="set('c', c.id)"><Eye />Показать</Button>
           <Button size="sm" variant="outline" @click="copyPath(c.folder)"><FolderOpen />Папка</Button>
-          <Button size="sm" variant="outline" :disabled="!c.files || actions.busy" title="Архив рядом с папкой — останется отправить его" @click="zip(c)"><FileArchive />ZIP</Button>
-          <Button v-if="c.files" size="sm" :disabled="actions.busy" @click="askFinish(c)"><CheckCheck />Отправлено — удалить</Button>
+          <Button size="sm" variant="outline" :disabled="!c.files || actions.busy" title="Архив рядом с папкой, останется отправить его" @click="zip(c)"><FileArchive />ZIP</Button>
+          <Button v-if="c.files" size="sm" :disabled="actions.busy" @click="askFinish(c)"><CheckCheck />Отправлено, удалить</Button>
           <Button v-else size="sm" variant="ghost" @click="removeEmpty(c)"><Trash2 />Удалить пустую</Button>
         </div>
       </div>
       <div v-if="open" class="flex items-baseline gap-3">
-        <h2 class="text-base font-semibold">Содержимое «{{ open.name }}»</h2>
-        <span class="text-[13px] text-muted-foreground">«Убрать из подборки»: копия просто исчезнет, перемещённый файл вернётся в архив.</span>
+        <h2 class="text-base font-semibold">Содержимое "{{ open.name }}"</h2>
+        <span class="text-[13px] text-muted-foreground">"Убрать из подборки": копия просто исчезнет, перемещённый файл вернётся в архив.</span>
       </div>
     </header>
     <ListView v-if="open" :data="files.data.value" :loading="files.loading.value" :error="files.error.value" :collect="false"
@@ -118,7 +118,7 @@ async function finish() {
     <AlertDialog v-model:open="finishOpen">
       <AlertDialogContent v-if="finishing">
         <AlertDialogHeader>
-          <AlertDialogTitle>Отправлено — удалить «{{ finishing.name }}»?</AlertDialogTitle>
+          <AlertDialogTitle>Отправлено, удалить "{{ finishing.name }}"?</AlertDialogTitle>
           <AlertDialogDescription>
             {{ finishing.files }} файлов ({{ finishing.mb.toFixed(0) }} МБ) уйдут в карантин, подборка закроется.
             Копии и файлы, которые есть в других подборках, останутся там. Ctrl+Z вернёт удалённое.

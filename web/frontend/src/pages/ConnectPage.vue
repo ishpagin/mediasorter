@@ -128,7 +128,7 @@ const pickRing = computed(() => (pickHint.value && settings.kadrik ? 'ring-2 rin
       </div>
 
       <p v-if="notDesktop" class="rounded-xl border bg-card p-5 text-sm">
-        Эта страница — для приложения Mediasorter на компьютере. В браузере просто открой
+        Эта страница для приложения Mediasorter на компьютере. В браузере просто открой
         <RouterLink to="/people" class="underline">людей</RouterLink>.
       </p>
 
@@ -161,7 +161,7 @@ const pickRing = computed(() => (pickHint.value && settings.kadrik ? 'ring-2 rin
             Покажи, где лежат фото: нажми "Добавить папку"{{ st.gdrive?.enabled ? ' или "Google Drive"' : '' }}. Подпапки я найду сам.
           </KadrikHint>
           <p v-else-if="!sources.length" class="text-sm text-muted-foreground">
-            Выбери одну или несколько папок — подпапки войдут сами. Сетевую папку NAS тоже можно.
+            Выбери одну или несколько папок, подпапки войдут сами. Сетевую папку NAS тоже можно.
           </p>
           <ul class="flex flex-col gap-1">
             <li v-for="(s, i) in sources" :key="s" class="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-1.5 text-sm">
@@ -185,7 +185,7 @@ const pickRing = computed(() => (pickHint.value && settings.kadrik ? 'ring-2 rin
           <div v-if="setup?.running || (busy && !setup?.ready)" class="flex flex-col gap-1.5" aria-live="polite">
             <div class="flex items-center gap-2 text-sm"><Loader2 class="size-4 animate-spin" />{{ setup?.message || 'Подготовка…' }}</div>
             <Progress :model-value="pct" class="h-1.5" />
-            <p class="text-xs text-muted-foreground">Можно закрыть окно — скачивание продолжится со следующего запуска.</p>
+            <p class="text-xs text-muted-foreground">Можно закрыть окно, скачивание продолжится со следующего запуска.</p>
           </div>
           <p v-if="setup?.error" class="flex items-start gap-2 text-sm text-destructive"><TriangleAlert class="mt-0.5 size-4 shrink-0" />{{ setup.error }}</p>
           <div class="flex items-center justify-end gap-2">
@@ -204,7 +204,7 @@ const pickRing = computed(() => (pickHint.value && settings.kadrik ? 'ring-2 rin
             <button v-for="r in st.recent" :key="r" type="button" class="rounded-full border px-3 py-1 text-xs hover:bg-accent"
                     @click="server = r">{{ r }}</button>
           </div>
-          <p class="text-xs text-muted-foreground">Тот же адрес, что открываешь в браузере. Вернуться сюда — меню «Mediasorter → Подключение…» (Ctrl+K).</p>
+          <p class="text-xs text-muted-foreground">Тот же адрес, что открываешь в браузере. Вернуться сюда: меню "Mediasorter → Подключение…" (Ctrl+K).</p>
           <div class="flex justify-end">
             <Button type="submit" :disabled="!server.trim() || busy"><Loader2 v-if="busy" class="animate-spin" />Подключиться</Button>
           </div>

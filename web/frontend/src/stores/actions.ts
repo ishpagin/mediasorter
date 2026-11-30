@@ -26,7 +26,7 @@ export const useActions = defineStore('actions', () => {
     undoLabel.value = r.undo
     const failed = r.failed ?? []
     const description = failed.length
-      ? `Не получилось: ${failed.slice(0, 3).map((f) => `${f.path.split('/').pop()} — ${f.error}`).join('; ')}`
+      ? `Не получилось: ${failed.slice(0, 3).map((f) => `${f.path.split('/').pop()}: ${f.error}`).join('; ')}`
         + (failed.length > 3 ? ` и ещё ${failed.length - 3}` : '')
       : undefined
     const show = failed.length ? toast.warning : toast.success

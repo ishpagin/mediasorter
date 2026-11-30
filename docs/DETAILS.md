@@ -102,7 +102,7 @@ SELECT path, people FROM file_people WHERE people LIKE '%Петя%' AND n_people
   nothing may be deleted from.
 - Collections: "Перемещать" (Move: the file leaves the archive for the collection folder, its data goes with it) or
   "Копировать" (Copy: a hard link or a copy). One file can be in several collections. ZIP without compression;
-  "Отправлено — удалить" (Sent, delete) moves the collection and its files to quarantine (Ctrl+Z brings them back).
+  "Отправлено, удалить" (Sent, delete) moves the collection and its files to quarantine (Ctrl+Z brings them back).
 
 ## Server: settings and commands
 

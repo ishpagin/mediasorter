@@ -121,7 +121,7 @@ function onlyThem() {
          :class="{ 'bg-[color-mix(in_srgb,var(--ms-pick)_12%,var(--background))]': selected.length }">
       <template v-if="selected.length">
         <span class="mr-2 font-semibold">Отмечено {{ selected.length }}</span>
-        <Button size="sm" variant="outline" :disabled="selected.length < 2" title="Все отмеченные — один человек; остаётся тот, у кого больше файлов" @click="merge"><Merge />Объединить</Button>
+        <Button size="sm" variant="outline" :disabled="selected.length < 2" title="Все отмеченные станут одним человеком, останется тот, у кого больше файлов" @click="merge"><Merge />Объединить</Button>
         <Button size="sm" variant="outline" @click="hideSelected"><Eye v-if="hidden" /><EyeOff v-else />{{ hidden ? 'Показать' : 'Скрыть' }}</Button>
         <Button size="sm" variant="outline" title="Фото и видео, где в кадре только отмеченные люди" @click="onlyThem"><UserPlus />Файлы только с ними</Button>
         <Button size="sm" variant="ghost" @click="selected = []">Снять</Button>

@@ -84,9 +84,9 @@ async function save() {
       <template v-else>
         <div class="flex flex-wrap items-center gap-3">
           <span class="text-sm">Быстро: поставить всем сразу</span>
-          <PersonPicker v-model="bulk" none="— никто из знакомых —" placeholder="выбрать…" size="sm" />
+          <PersonPicker v-model="bulk" none="(никто из знакомых)" placeholder="выбрать…" size="sm" />
           <div v-if="src != null" class="inline-flex rounded-lg border p-0.5">
-            <Button size="xs" :variant="onlySrc ? 'secondary' : 'ghost'" @click="onlySrc = true">только лицам «{{ srcName }}»</Button>
+            <Button size="xs" :variant="onlySrc ? 'secondary' : 'ghost'" @click="onlySrc = true">только лицам "{{ srcName }}"</Button>
             <Button size="xs" :variant="onlySrc ? 'ghost' : 'secondary'" @click="onlySrc = false">всем лицам на фото</Button>
           </div>
           <form class="ml-auto flex gap-2" @submit.prevent="addPerson">
@@ -99,11 +99,11 @@ async function save() {
                class="flex flex-col gap-1.5 rounded-xl border p-2" :class="{ 'border-[var(--ms-pick)]': target[i] !== u.person }">
             <img :src="faceUrl(u.face)" alt="" class="aspect-square w-full rounded-lg object-cover" loading="lazy" />
             <span class="truncate text-xs text-muted-foreground" :title="u.path">{{ u.path.split('/').pop() }}</span>
-            <PersonPicker v-model="target[i]" none="— никто из знакомых —" size="sm" block />
+            <PersonPicker v-model="target[i]" none="(никто из знакомых)" size="sm" block />
           </div>
         </div>
         <p v-if="units.length > SHOW" class="text-sm text-muted-foreground">
-          Ещё {{ units.length - SHOW }} лиц не поместились — к ним применится только «поставить всем сразу».
+          Ещё {{ units.length - SHOW }} лиц не поместились, к ним применится только "поставить всем сразу".
         </p>
       </template>
       <DialogFooter>

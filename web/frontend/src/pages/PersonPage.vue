@@ -118,13 +118,13 @@ async function rejectSuggest() {
                  @keydown.enter="($event.target as HTMLInputElement).blur()" @blur="saveName" />
           <span class="text-sm text-muted-foreground">#{{ info.id }} · {{ info.files.toLocaleString('ru') }} {{ voiceOnly ? 'видео с голосом, лиц нет' : 'файлов' }}</span>
           <Button size="sm" variant="outline" @click="toggleHidden"><Eye v-if="info.hidden" /><EyeOff v-else />{{ info.hidden ? 'Показать' : 'Скрыть' }}</Button>
-          <label class="flex items-center gap-2 text-sm" title="«По людям» не будет создавать подборку для этого человека">
+          <label class="flex items-center gap-2 text-sm" title='"По людям" не будет создавать подборку для этого человека'>
             <Switch :model-value="info.skipCollect" @update:model-value="setSkip" />Не раскладывать по подборкам (это я)
           </label>
           <Popover v-model:open="remapOpen">
             <PopoverTrigger as-child><Button size="sm" variant="outline"><Link2 />Это на самом деле другой человек…</Button></PopoverTrigger>
             <PopoverContent class="flex w-80 flex-col gap-2">
-              <p class="text-sm">Все лица «{{ personLabel(info) }}» ({{ info.files }} файлов) перейдут к выбранному человеку. Ctrl+Z — вернуть.</p>
+              <p class="text-sm">Все лица "{{ personLabel(info) }}" ({{ info.files }} файлов) перейдут к выбранному человеку. Ctrl+Z вернёт как было.</p>
               <PersonPicker v-model="remapTo" :exclude="[info.id]" />
               <Input v-model="remapNew" placeholder="или новый человек: имя" />
               <Button :disabled="remapTo == null && !remapNew.trim()" @click="remap">Перенести всё</Button>
@@ -138,7 +138,7 @@ async function rejectSuggest() {
           <Button size="sm" variant="outline" :disabled="actions.busy" @click="rejectSuggest"><X />Нет, это не он</Button>
         </div>
         <p v-if="mode === 'voice'" class="text-[13px] text-muted-foreground">Видео, где он говорит. Лица на превью могут быть чужими: это кто был в кадре, а не кто говорит. Двойной клик откроет видео на его фразе.</p>
-        <p v-if="!info.name" class="text-[13px] text-muted-foreground">«По людям» раскладывает только по подписанным людям — дай имя, чтобы у него была своя подборка.</p>
+        <p v-if="!info.name" class="text-[13px] text-muted-foreground">"По людям" раскладывает только по подписанным людям: дай имя, чтобы у него была своя подборка.</p>
         <div class="flex flex-wrap items-center gap-3">
           <div class="inline-flex rounded-lg border p-0.5">
             <Button v-for="m in modes" :key="m.v" size="xs" :variant="mode === m.v ? 'secondary' : 'ghost'" :title="m.title"
@@ -154,7 +154,7 @@ async function rejectSuggest() {
                   @click="toggleWith(c.id)">{{ c.name }} <span class="opacity-60">{{ c.n }}</span></Button>
           <Button v-if="info.co.length > coShown" size="xs" variant="link" @click="coShown = info.co.length">ещё {{ info.co.length - coShown }}</Button>
         </div>
-        <p v-if="withIds.length && mode === 'alone'" class="text-sm text-amber-500">«Только он(а) в кадре» и «с кем в кадре» вместе ничего не найдут — выбери другой режим.</p>
+        <p v-if="withIds.length && mode === 'alone'" class="text-sm text-amber-500">"Только он(а) в кадре" и "с кем в кадре" вместе ничего не найдут, выбери другой режим.</p>
       </template>
     </header>
     <ListView v-if="info" :data="data" :loading="loading" :error="error" :person="info.id">

@@ -395,7 +395,7 @@ defineExpose({ selectedIds, clear: () => setSel(new Set()) })
         <Button variant="destructive" size="sm" :disabled="actions.busy" @click="remove(selectedIds)"><Trash2 />Удалить</Button>
         <template v-if="collect">
           <Button variant="outline" size="sm" :disabled="actions.busy" @click="actions.collect(selectedIds)">
-            <Copy v-if="settings.copyMode" /><Bookmark v-else />{{ settings.copyMode ? 'Копия в' : 'В' }} «{{ collectName }}»
+            <Copy v-if="settings.copyMode" /><Bookmark v-else />{{ settings.copyMode ? 'Копия в' : 'В' }} "{{ collectName }}"
           </Button>
           <Button variant="outline" size="sm" @click="collectTo(selectedIds)"><BookmarkPlus />В подборку…</Button>
           <Button variant="outline" size="sm" :disabled="actions.busy" @click="actions.byPeople(selectedIds)"><Users />По людям</Button>
@@ -404,11 +404,11 @@ defineExpose({ selectedIds, clear: () => setSel(new Set()) })
         <slot name="actions" :ids="selectedIds" />
       </template>
       <span v-else-if="coarse" class="hint">
-        {{ list.length.toLocaleString('ru') }} файлов · удерживай — выбрать, веди пальцем — несколько · щипок — размер
+        {{ list.length.toLocaleString('ru') }} файлов · удерживай: выбрать, веди пальцем: несколько · щипок: размер
       </span>
       <span v-else class="hint">
-        {{ list.length.toLocaleString('ru') }} файлов · клик, Ctrl, Shift или рамка мышью — выбрать ·
-        двойной клик — открыть · Ctrl+A — все · Delete — удалить · Ctrl+Z — вернуть
+        {{ list.length.toLocaleString('ru') }} файлов · клик, Ctrl, Shift или рамка мышью: выбрать ·
+        двойной клик: открыть · Ctrl+A: все · Delete: удалить · Ctrl+Z: вернуть
       </span>
     </div>
     <div ref="scroller" class="scroller" @scroll="scrollTop = ($event.target as HTMLElement).scrollTop" @mousedown="onDown"
@@ -446,7 +446,7 @@ defineExpose({ selectedIds, clear: () => setSel(new Set()) })
             @delete="remove" @undo="actions.undo()">
       <template v-if="collect" #actions="{ id }">
         <Button variant="ghost" size="sm" :disabled="actions.busy" @click="actions.collect([id])">
-          <Copy v-if="settings.copyMode" /><Bookmark v-else />{{ settings.copyMode ? 'Копия в' : 'В' }} «{{ collectName }}»
+          <Copy v-if="settings.copyMode" /><Bookmark v-else />{{ settings.copyMode ? 'Копия в' : 'В' }} "{{ collectName }}"
         </Button>
         <Button variant="ghost" size="sm" @click="collectTo([id])"><BookmarkPlus />Куда…</Button>
         <Button variant="ghost" size="sm" :disabled="actions.busy" @click="actions.byPeople([id])"><Users />По людям</Button>
