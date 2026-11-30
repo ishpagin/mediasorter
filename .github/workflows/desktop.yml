@@ -76,7 +76,7 @@ jobs:
 
   macos:
     needs: ui
-    runs-on: macos-14  # Apple Silicon
+    runs-on: macos-15  # Apple Silicon (GitHub dropped macos-14)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
