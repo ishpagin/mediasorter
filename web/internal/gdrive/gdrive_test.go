@@ -147,3 +147,16 @@ func TestSourceListFetchCache(t *testing.T) {
 		t.Fatalf("AddRoot: %q %v %v", srcPath, err, s.Labels())
 	}
 }
+
+func TestGranted(t *testing.T) {
+	for scope, want := range map[string]bool{
+		"openid https://www.googleapis.com/auth/drive.readonly": true,
+		"https://www.googleapis.com/auth/drive":                 true,
+		"https://www.googleapis.com/auth/drive.file":            false,
+		"": false,
+	} {
+		if granted(scope) != want {
+			t.Errorf("granted(%q) = %v, want %v", scope, !want, want)
+		}
+	}
+}
