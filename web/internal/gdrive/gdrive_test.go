@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ishpagin/mediasorter/web/internal/db"
 	"github.com/ishpagin/mediasorter/web/internal/scan"
@@ -111,6 +112,9 @@ func TestSourceListFetchCache(t *testing.T) {
 	if a1 == "" || a1 != a2 || downloads != n+1 {
 		t.Fatalf("cache: %q %q, %d downloads", a1, a2, downloads-n)
 	}
+	// mtimes written within one filesystem tick tie, so age a explicitly
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(a1, old, old)
 	b := s.Local("gdrive://top/Trip/x (b).jpg") // 3+4 bytes: both fit
 	c := s.Local("gdrive://top/Trip/X (c).jpg")
 	if _, err := os.Stat(a1); !os.IsNotExist(err) {
