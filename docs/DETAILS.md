@@ -4,7 +4,7 @@
 
 Local sorting of a home photo and video archive: finds every face and groups faces by person without reference photos,
 sorts shots by scene, searches by text, builds stacks of similar shots and copies, helps clean up the archive
-(deleting can be undone). Everything runs locally, no cloud. The app only **reads** the archive; files change
+(deleting can be undone). Everything is computed on your computer, even photos from Google Drive. The app only **reads** the archive; files change
 only through user actions (deleting to quarantine, collections).
 
 One Go program does everything: the web UI (Vue, embedded in the binary), the JSON API and the analysis (AI models
